@@ -11,7 +11,7 @@ use Voyager\Vessel\ControlPanel;
 
 /**
  * The app with its providers booted and no window, on a migrated database that is only in memory, and with
- * a folder for unsaved text that is not the user's.
+ * folders for unsaved text and for backups that are not the user's.
  */
 class StoredApp
 {
@@ -31,6 +31,7 @@ class StoredApp
             'prefix' => '',
         ]);
         $app['config']->set('recovery.folder', sys_get_temp_dir().'/codecompare-recovery-'.bin2hex(random_bytes(8)));
+        $app['config']->set('backups.folder', sys_get_temp_dir().'/codecompare-backups-'.bin2hex(random_bytes(8)));
         is_null($before) || $before($app);
         $app->bootstrapWith([ProvisionDatabase::class]);
 

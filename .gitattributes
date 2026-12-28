@@ -2,5 +2,8 @@
 
 *.md diff=markdown
 *.php diff=php
+*.spv binary
 
 /.github export-ignore
+/bin export-ignore
+/composer.*.json export-ignore

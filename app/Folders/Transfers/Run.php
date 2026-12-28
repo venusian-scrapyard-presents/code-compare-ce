@@ -7,6 +7,7 @@ use App\Folders\EntryKind;
 use App\Folders\Names;
 use App\Folders\Runs\ItemRun;
 use App\Folders\Runs\Stage;
+use App\Folders\TemporaryName;
 use Closure;
 use InvalidArgumentException;
 use Throwable;
@@ -111,7 +112,7 @@ class Run extends ItemRun
             $this->plan->tree->base($to),
             $item->to,
             $item->replaces,
-            '.codecompare-'.bin2hex(random_bytes(8)),
+            TemporaryName::make(),
         );
     }
 

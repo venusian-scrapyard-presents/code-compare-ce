@@ -11,11 +11,22 @@
         @endforeach
         <Spacer />
     </Column>
-    <Column name="appearance" fill padding="20 24" spacing="14" :background="$this->color('home')">
+    @if ($this->section === 'saving')
+    <Column key="saving" name="saving" fill padding="20 24" spacing="14" :background="$this->color('home')">
+        <Label name="title" fill="horizontal" font="17 bold" :color="$this->color('text')">Saving</Label>
+        <Column name="backups" fill="horizontal" spacing="2">
+            <Checkbox name="keep-backups" :checked="$this->keepsBackups()" @change="keepBackups">Keep a backup of a file before saving over it</Checkbox>
+            <Label name="backups-folder" fill="horizontal" font="12" wrap margin="0 0 0 20" :color="$this->color('message')">{{ $this->backupsFolder() }}</Label>
+        </Column>
+        <Spacer />
+    </Column>
+    @else
+    <Column key="appearance" name="appearance" fill padding="20 24" spacing="14" :background="$this->color('home')">
         <Label name="title" fill="horizontal" font="17 bold" :color="$this->color('text')">Appearance</Label>
         <RadioGroup name="choices" :options="$this->choices()" :selected="$this->place()" @change="choose" />
         <Spacer />
     </Column>
+    @endif
 </Row>
 @endtemplate
 
@@ -24,6 +35,7 @@ use App\Drawing\Palette;
 use App\Window\WindowLook;
 use App\Sessions\AppearanceChoice;
 use App\Sessions\AppSettings;
+use App\Text\Saving\Backups;
 
 /** The section that is shown. */
 public string $section = 'appearance';
@@ -40,7 +52,7 @@ public function mounted(): void
 /** @return array<string, string> What each section is called, by its key, in the order of the sidebar. */
 public function sections(): array
 {
-    return ['appearance' => 'Appearance'];
+    return ['appearance' => 'Appearance', 'saving' => 'Saving'];
 }
 
 public function show(string $section): void
@@ -67,5 +79,23 @@ public function place(): int
 public function choose(int $place): void
 {
     app(WindowLook::class)->choose(AppearanceChoice::cases()[$place]);
+}
+
+/** Whether a backup of a file is kept before a save replaces it. */
+public function keepsBackups(): bool
+{
+    return app(AppSettings::class)->keepsBackups();
+}
+
+/** It holds from the next save on. */
+public function keepBackups(bool $keeps): void
+{
+    app(AppSettings::class)->rememberKeepsBackups($keeps);
+}
+
+/** The folder the backups are kept in. */
+public function backupsFolder(): string
+{
+    return app(Backups::class)->folder;
 }
 @endscript

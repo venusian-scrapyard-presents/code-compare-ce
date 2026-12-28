@@ -40,7 +40,7 @@ sources:
 | `TextSettings`, `TextFilter` | Comparison rules and which rows are shown |
 | `Sessions` | The list: `recent()`, `remember()` (to the top), `update()` (settings, in place), `forget()` |
 | `AppSettings` | Window frame, home panel width, last content comparison choices, recent folders |
-| `WindowFrame`, `ContentCompareChoice` | Two of those. `WindowFrame::within($displays)` moves a frame onto a display |
+| `WindowFrame`, `ContentCompareChoice` | Two of those. `WindowFrame` is where the main window was left and how large |
 | `SettingsCodec` | Settings objects to arrays and back, by their constructors' parameters |
 
 ```php
@@ -136,7 +136,6 @@ A stage puts its commands in a class like `TabCommands` and adds them to the reg
 
 # What it waits on
 
-- **The window's frame.** `AppSettings` keeps it, but Topside's `WindowOptions` has a size and no position, and `NativeWindow` gives neither the window's frame nor the displays. Nothing reads or writes the frame yet.
 - **Unsaved text.** `Workspace::close()` and `home()` close at once. The commands that close a tab, go home or quit ask through `Leaving` first; see [editing in the text view](/app/text-editing-view.md).
 
 [^sessions]: App\Sessions, over App\Models and database/migrations

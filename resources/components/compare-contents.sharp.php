@@ -80,7 +80,7 @@ public function sideName(Side $side): string
 /** @return list<string> the files, the folders and the bytes selected on a side */
 public function counts(Side $side): array
 {
-    $format = new Format;
+    $format = app(Format::class);
     $count = $this->counter->count;
 
     return [

@@ -71,7 +71,7 @@ class TextCommands
         $hasRows = fn (TextComparison $text) => $text->rows->count() > 0;
 
         return [
-            self::command('text.select-all', 'Select All Lines', Group::EDIT, self::browsing(fn (TextBrowser $browser) => $browser->selectAll()), $hasRows, shortcut: 'Primary+A', beginsSection: true),
+            self::command('text.select-all', 'Select All Lines', null, self::browsing(fn (TextBrowser $browser) => $browser->selectAll()), $hasRows, shortcut: 'Primary+A', replaces: 'standard.select-all'),
             self::command(
                 'text.select-section',
                 'Select Section',
@@ -198,6 +198,7 @@ class TextCommands
         Closure $enabled,
         ?string $shortcut = null,
         bool $beginsSection = false,
+        ?string $replaces = null,
     ): Command {
         return new Command(
             id: $id,
@@ -208,6 +209,7 @@ class TextCommands
             tab: TabKind::TEXT,
             enabled: fn (Workspace $workspace) => ! is_null($workspace->text()->editing) && $enabled($workspace->text()),
             beginsSection: $beginsSection,
+            replaces: $replaces,
         );
     }
 

@@ -1,8 +1,8 @@
 ---
 type: Module
 title: Settings and appearance
-description: The settings window and its menu item, the choice of light, dark or the system's appearance, the two color sets, and how a change of appearance reaches the windows and everything the app paints.
-tags: [codecompare, settings, appearance, colors, windows]
+description: The settings window and its menu item, the choice of light, dark or the system's appearance, the two color sets, how a change of appearance reaches the windows and everything the app paints, and the setting for a backup before a save.
+tags: [codecompare, settings, appearance, colors, windows, backups]
 status: draft
 generated: { by: claude/opus-5.6, at: 2026-12-27T00:00:00Z }
 sources:
@@ -40,13 +40,24 @@ The command `app.settings`, "Settings…" with Primary+, , stands under About in
 
 The route has a menu bar of its own, the alias `settings`: the application menu, and File with Close Window. `CommandMenuBar::forSettings()` makes it. The commands on tabs are not in it, so their keys do nothing while the settings have the keyboard.
 
-On the left is a sidebar of sections, each a row with a button and the chosen one marked, as home's sessions are; it has one, Appearance. On the right are its three choices, Light, Dark and System (auto). A choice holds as soon as it is made.[^view]
+On the left is a sidebar of sections, each a row with a button and the chosen one marked, as home's sessions are; it has two, Appearance and Saving. On the right is what the chosen one holds. A choice holds as soon as it is made.[^view]
+
+| Section | Holds |
+|---|---|
+| Appearance | Three choices: Light, Dark and System (auto) |
+| Saving | A check box, *Keep a backup of a file before saving over it*, and under it the folder the backups are kept in |
 
 # The setting
 
 `AppSettings::appearance()` answers an `AppearanceChoice`: `LIGHT` when nothing is stored, or something that is no choice. What is stored is the case's value, which is the value of the same case of Topside's `Appearance`. `App\Sessions` imports nothing of Topside; a test holds the two lists together.
 
 `WindowLook::connect()` puts the choice in `ui-toolkits.window.appearance` once the database is there, which is before the main window opens.[^look][^tests]
+
+# The backup before a save
+
+`AppSettings::keepsBackups()` answers whether a file is kept as it was before a save replaces it: no when nothing is stored, or something that is not a yes. The check box stores it with `rememberKeepsBackups()`.
+
+`TextSaver` asks for it at each save, so the box holds from the next save on, with no restart. The folder under the box is `Backups::$folder`, which `config/backups.php` gives. What is kept, and what happens when it cannot be, is in [editing in the text view](text-editing-view.md).[^tests]
 
 # The colors
 

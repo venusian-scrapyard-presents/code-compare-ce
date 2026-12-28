@@ -514,12 +514,15 @@ class EditableComparison
     /**
      * One side, to be read from disk again and aligned with the other as it is now. `read()` on it
      * can be called here or by a worker.
+     *
+     * @param  TextFile|null  $file  The side's file with another encoding chosen for it, or null for the file
+     *                               as it is.
      */
-    public function sideReload(Side $side): PendingReload
+    public function sideReload(Side $side, ?TextFile $file = null): PendingReload
     {
         return new PendingReload(
             $side,
-            $this->side($side)->file,
+            $file ?? $this->side($side)->file,
             array_map(fn (Line $line) => $line->text, $this->comparison->document($side->other())->lines()),
             $this->comparison->settings,
             $this->state,

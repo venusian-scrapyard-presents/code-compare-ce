@@ -36,9 +36,13 @@ class WindowQuestions implements Questions
             return;
         }
 
+        $loses = is_null($question->loses) ? false : array_search($question->loses, $question->answers, true);
         $this->isOpen = true;
         $this->navigator->kit('main')->alert(
-            new Alert($question->message, $question->detail, $question->answers, 0, $cancel === false ? -1 : $cancel, AlertStyle::WARNING),
+            new Alert(
+                $question->message, $question->detail, $question->answers, 0, $cancel === false ? -1 : $cancel, AlertStyle::WARNING,
+                $loses === false ? -1 : $loses,
+            ),
             fn (AlertAnswered $answer) => $this->give($answered, $answer->button),
         );
     }

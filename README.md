@@ -6,7 +6,7 @@ This is the Community Edition: free software, published with its source. Anyone 
 
 ## Requirements
 
-- PHP 8.4 (ZTS) with the toolkit extensions for the toolkit in use: `ext-appkit`, `ext-avkit` and `ext-mindbrix` on macOS; `ext-raven` for the Raven toolkit.
+- PHP 8.4 or newer (ZTS) with `ext-parallel`, for the workers, and the extensions of the build in use: `ext-appkit` and `ext-mindbrix` on macOS; `ext-gtk` with `ext-vulkan` and `ext-blend2d`, or `ext-blend2d` alone, on Linux.
 - `venusian/topside` and the `jovian/topside-*` packages checked out beside this app. `composer.json` takes them by path repository, so a change to one is live here.
 
 ## Running
@@ -27,6 +27,25 @@ DEFAULT_WINDOWING_ENGINE=appkit
 DEFAULT_PAINTING_ENGINE=mindbrix
 DEFAULT_IMAGES_ENGINE=mindbrix
 ```
+
+## Builds
+
+One source makes every build. What differs between them is a recipe: the packages in `composer.<recipe>.json` and the engines in `.env.<recipe>`.
+
+| Recipe | Toolkit | Painter |
+|---|---|---|
+| `macos` | AppKit | Rasterizer |
+| `linux-gpu` | GTK 4 | Vulkan |
+| `linux-cpu` | GTK 4 | Blend2D |
+
+```bash
+php bin/recipe              # the recipes, and the one in use
+php bin/recipe linux-cpu    # use one
+composer update
+venusian build              # the app, packaged
+```
+
+The app's shaders, for the Vulkan painter, are in `resources/shaders` with what they compile to beside them: run `php bin/shaders` after changing one. See [Releasing](.okf/playbooks/releasing.md).
 
 ## Where to read
 

@@ -107,7 +107,7 @@ class CommandMenuBar
             : Toggle::make($title, $command->id, $this->commands->isChecked($command->id));
 
         return $item
-            ->shortcut($command->shortcut)
+            ->shortcut($command->keys())
             ->enabled($this->commands->isEnabled($command->id));
     }
 

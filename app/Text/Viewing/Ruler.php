@@ -139,7 +139,7 @@ class Ruler
 
         foreach ($pieces[0] as $index => [$piece, $start]) {
             $end = $start + strlen($piece);
-            $isAscii = ord($piece) >= 0x20 && ord($piece) < 0x7F && ($end - $start === 1 || ord($piece[1]) < 0x7F);
+            $isAscii = ord($piece[0]) >= 0x20 && ord($piece[0]) < 0x7F && ($end - $start === 1 || ord($piece[1]) < 0x7F);
 
             if ($isAscii) {
                 $stretch = new Stretch(StretchKind::TEXT, $start, $end, $x, $this->cell);
@@ -156,7 +156,7 @@ class Ruler
                 $width = ($this->widthOf)($piece);
                 $next = $pieces[0][$index + 1][0] ?? "\t";
 
-                if (ord($next) >= 0x80 && preg_match('/\A\p{Cc}/u', $next) !== 1 && ($this->widthOf)($next) === $width) {
+                if (ord($next[0]) >= 0x80 && preg_match('/\A\p{Cc}/u', $next) !== 1 && ($this->widthOf)($next) === $width) {
                     continue;
                 }
 

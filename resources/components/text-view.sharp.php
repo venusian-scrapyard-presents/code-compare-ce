@@ -16,7 +16,7 @@
                 <Row :key="$side->name" fill="horizontal" spacing="4" padding="0 4" :minSize="$this->paneSize($side)" :maxSize="$this->paneSize($side)">
                     <TextInput name="path" fill="horizontal" :value="$this->typedPath($side)" placeholder="File"
                         @change="fn (string $path) => $this->typePath($side, $path)" @submit="fn (string $path) => $this->acceptPath($side, $path)"
-                        @blur="fn () => $this->restorePath($side)"
+                        @cancel="leaveField" @blur="fn () => $this->restorePath($side)"
                         @drop="fn (array $paths) => $this->dropped($side, $paths)" @dragEnter="fn () => $this->hovered($side)" @dragLeave="fn () => $this->hovered(null)" />
                     <Button name="save" tooltip="Save this side" :visible="$this->isUnsaved($side)" @click="fn () => $this->save($side)">Save</Button>
                     <Button name="open" tooltip="Open another file on this side" @click="fn () => $this->openOn($side)">Open…</Button>
@@ -319,7 +319,7 @@ public function status(): TextStatus
 public function fileFacts(Side $side): string
 {
     $file = TextFileInfo::of($this->text(), $side);
-    $format = $this->format ??= new Format;
+    $format = $this->format ??= app(Format::class);
 
     return implode('     ', array_filter([
         $file->isNew ? 'New file' : '',
@@ -799,6 +799,12 @@ public function acceptPath(Side $side, string $path): void
 public function restorePath(Side $side): void
 {
     unset($this->typing[$side->name]);
+}
+
+/** Escape in a path. What was typed goes with the keyboard, which the text has again. */
+public function leaveField(): void
+{
+    $this->keyboard()->take();
 }
 
 public function openOn(Side $side): void

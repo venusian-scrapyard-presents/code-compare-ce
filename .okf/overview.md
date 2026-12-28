@@ -46,17 +46,17 @@ How it is built is in the [design](/design/application.md).
 | Package | For | Comes from |
 |---|---|---|
 | `venusian/framework` `^0.12.0` | The application, console, worker pools, models, sketches | Packagist |
-| `venusian/topside` `^0.12.0` | Windows, the toolkit contracts, Sharp views, drawing, fonts, input | path repository `../../venusian/topside` |
-| `jovian/topside-appkit` `^0.12.0` | The AppKit toolkit, the toolkit the walk is proven on | path repository |
+| `venusian/topside` `^0.12.3` | Windows, the toolkit contracts, Sharp views, drawing, fonts, input | path repository `../../venusian/topside` |
+| `jovian/topside-appkit` `^0.12.1` | The AppKit toolkit, the toolkit the walk is proven on | path repository |
 | `jovian/topside-mindbrix` `^0.12.0` | The painter for canvases | path repository |
-| `jovian/topside-avkit` `^0.12.0` | The media player driver | path repository |
-| `jovian/topside-raven` `^0.12.1` | The Raven toolkit, the second toolkit | path repository |
 
-Topside and the four toolkit packages come by path repository and are linked into `vendor/`, so a change to one is live here without publishing it.[^composer]
+These are the packages of the macOS build. A Linux build has `jovian/topside-gtk` and `jovian/topside-blend2d` in place of the last two, and `jovian/topside-vulkan` where a GPU paints; [Releasing](/playbooks/releasing.md) says how a build is chosen.
+
+Topside and the toolkit packages come by path repository and are linked into `vendor/`, so a change to one is live here without publishing it.[^composer]
 
 # Running
 
-Through a ZTS PHP that has the toolkit extensions, from the app's folder:
+Through a ZTS PHP that has `ext-parallel` and the toolkit extensions, from the app's folder:
 
 ```bash
 php codecompare          # the app: opens the main window at /
@@ -66,7 +66,7 @@ php vendor/bin/pest      # tests
 ```
 
 - `App\CodeCompare` extends Topside's `WindowedMVCApplication`; the toolkit shell is bound when `main.presentation.mode` is `toolkit`.[^kernel]
-- `.env` chooses the toolkit and engines: `UI_TOOLKITS_DEFAULT_LIBRARY=appkit`, `DEFAULT_WINDOWING_ENGINE=appkit`, `DEFAULT_PAINTING_ENGINE=mindbrix`, `DEFAULT_IMAGES_ENGINE=mindbrix`, `MEDIA_PLAYER=avkit`.[^env-example]
+- `.env` chooses the toolkit and engines: `UI_TOOLKITS_DEFAULT_LIBRARY=appkit`, `DEFAULT_WINDOWING_ENGINE=appkit`, `DEFAULT_PAINTING_ENGINE=mindbrix`, `DEFAULT_IMAGES_ENGINE=mindbrix`.[^env-example]
 
 # See also
 

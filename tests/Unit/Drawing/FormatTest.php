@@ -65,3 +65,10 @@ it('says what is selected, or what there is', function () {
         ->and($this->format->tally(new Tally(6, 0, 5601), true))->toBe('6 file(s) selected, 5.47 KB')
         ->and($this->format->tally(new Tally(5593, 2, 7874806), true))->toBe('5593 file(s) selected, 7.51 MB');
 });
+
+it('writes a time in the order and with the clock it is given', function () {
+    $british = new Format('en_GB', new DateTimeZone('UTC'), fn () => 1700000000, "d MMM y 'at' HH:mm:ss", 'HH:mm:ss');
+
+    expect($british->time(1600000000))->toBe('13 Sept 2020 at 12:26:40')
+        ->and($british->time(1700000000))->toBe('Today, 22:13:20');
+});

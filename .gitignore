@@ -10,6 +10,8 @@
 /.zed
 /auth.json
 /storage/*.key
+/build
+/dist
 /vendor
 Thumbs.db
 /storage/cache/sharp

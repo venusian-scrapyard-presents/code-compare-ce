@@ -27,6 +27,7 @@ Plain PHP that compares two folders by name, size and time, takes content result
 |---|---|
 | `Settings` | How a comparison reads, pairs and judges, with its defaults. `with()` gives a changed copy |
 | `Listing`, `Entry`, `EntryKind`, `ReadError` | One folder level as plain data. `Listing::read($path, $settings)` is the only code here that touches the disk, and can run in a worker. `App\Folders\Transfers` writes to it: see [copy and move](/app/copy-and-move.md) |
+| `TemporaryName`, `Leftovers` | The name of the app's own temporary files, `.codecompare-` and 16 hexadecimal digits in small letters, and what a listing does with them: none is an entry, and a stale one is removed |
 | `Pairing`, `Pair`, `PairedBy`, `Names` | Pairs two listings by the ordered rules |
 | `QuickTests` | Size, time and name case |
 | `ContentResult` | What a content comparison found, and whether it counts as a match or a difference |
@@ -100,6 +101,11 @@ foreach ($selection->pairs() as $row) {
 | `record()` can be given the pair that was compared, and refuses the result when the row holds another by then | A refresh may land while a comparison is under way |
 | Fractions of a second are dropped with `floor()` | It is what the file system does when it reports whole seconds |
 | A socket, device or pipe has its own kind, which pairs only with its own kind and is never offered for content comparison | It must not be opened |
+| A file or a link under one of the app's temporary names is not an entry: it is not paired, not counted in any total, and no name filter shows it | It is not the user's. The listing leaves it out, so a filter that names it finds nothing to include |
+| A listing removes such a file when it is stale: a regular file whose status last changed more than an hour ago. `new Leftovers($staleAfter)`, the third argument of `Listing::read()`, sets another time in seconds | When the app and its workers are killed together, nothing else removes what they were writing. A file that is still being written changed a moment ago |
+| Staleness goes by the time of the last status change, not by the modification time | A copy carries the modification time of its source, which may be years old. The system sets the time of the last change itself |
+| A fresh temporary file, a link, and a stale file that cannot be removed stay where they are, and are left out all the same. Nothing is reported | The listing is of the user's files, and is the same whether or not the removal worked |
+| A folder under such a name is listed, and so is a file whose name only resembles one, such as `.codecompare-notes`. Neither is ever removed | The app makes no folder under that name, and no file under any other |
 
 Links are compared by exact time, and a missing time counts as equal.
 

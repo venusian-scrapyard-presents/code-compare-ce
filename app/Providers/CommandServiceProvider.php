@@ -30,6 +30,7 @@ use App\Sessions\Sessions;
 use App\Text\Editing\PendingAlignment;
 use App\Text\Editing\PendingReload;
 use App\Text\Recovery\RecoverySource;
+use App\Text\Saving\Backups;
 use App\Text\Saving\PairSource;
 use App\Window\CommandMenus;
 use App\Window\SettingsWindow;
@@ -80,9 +81,15 @@ class CommandServiceProvider extends ServiceProvider
         $this->app->registerSingleton(Clipboard::class, fn ($app) => new WindowClipboard($app->make(Navigator::class)));
         $this->app->registerSingleton(Questions::class, fn ($app) => new WindowQuestions($app->make(Navigator::class), $app->get('event-loop')));
 
+        // Where a file is kept as it was before a save replaced it, for the user who asked for that in the settings.
+        $this->app->registerSingleton(Backups::class, fn ($app) => new Backups(
+            $app['config']->get('backups.folder'), (int) $app['config']->get('backups.keep'),
+        ));
+
         $this->app->registerSingleton(SavedRows::class, fn ($app) => new SavedRows($app->make(Workspace::class)));
         $this->app->registerSingleton(TextSaver::class, fn ($app) => new TextSaver(
             $app->make(Workspace::class), $app->make(Questions::class), $app->make(SavedRows::class),
+            $app->make(AppSettings::class), $app->make(Backups::class),
         ));
         $this->app->registerSingleton(UnsavedText::class, fn ($app) => new UnsavedText(
             $app->make(Workspace::class), $app->make(Questions::class), $app->make(TextSaver::class),

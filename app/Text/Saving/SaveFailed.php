@@ -19,4 +19,12 @@ class SaveFailed extends RuntimeException
     {
         return new self("[{$path}] is not a file.");
     }
+
+    /**
+     * The file was to be kept as it is before the save replaced it, and could not be.
+     */
+    public static function backupNotWritten(string $path, string $folder): self
+    {
+        return new self("The file [{$path}] could not be saved: its backup could not be written in the folder [{$folder}].");
+    }
 }

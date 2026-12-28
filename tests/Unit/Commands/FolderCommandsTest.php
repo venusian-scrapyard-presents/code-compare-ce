@@ -393,3 +393,13 @@ it('says that the tab changed each time', function (string $command) {
 
     expect($told)->not->toBeEmpty();
 })->with(['select-all', 'open-folder', 'expand-all', 'show-same', 'next-difference', 'refresh', 'ignore-unimportant', 'swap-sides']);
+
+it('leaves the keys of a path that is being typed to that field', function () {
+    $this->commands->run('folders.select-all');
+    expect($this->commands->replacing('standard.select-all')->id)->toBe('folders.select-all')
+        ->and($this->commands->isEnabled('folders.delete'))->toBeTrue();
+
+    $this->tab->content->hasKeyboard = false;
+    expect($this->commands->replacing('standard.select-all'))->toBeNull()
+        ->and($this->commands->isEnabled('folders.delete'))->toBeFalse();
+});

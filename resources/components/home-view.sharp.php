@@ -49,7 +49,7 @@
             <Column name="missing" key="missing" fill="horizontal" padding="16" spacing="10" cornerRadius="8" :background="$this->color('window')" :border="'1 '.$this->color('header-line')">
                 <Label fill="horizontal" font="15 bold" :color="$this->color('text')">Folder not available</Label>
                 <Label name="reason" fill="horizontal" font="13" wrap :color="$this->color('text')">{{ $this->missing()->reason->value }}</Label>
-                <TextInput name="missing-path" fill="horizontal" :value="$this->typed ?? $this->missing()->path()" placeholder="Folder" @change="type" @submit="retry" />
+                <TextInput name="missing-path" fill="horizontal" :value="$this->typed ?? $this->missing()->path()" placeholder="Folder" @change="type" @submit="retry" @cancel="cancel" />
                 <Row spacing="8">
                     <Button name="retry" @click="fn () => $this->retry($this->typed ?? $this->missing()->path())">Retry</Button>
                     <Button name="cancel" @click="cancel">Cancel</Button>
@@ -189,7 +189,7 @@ public function recoveredPlace(LostComparison $lost): string
 
 public function recoveredTime(LostComparison $lost): string
 {
-    return 'Kept: '.($this->format ??= new Format)->time($lost->writtenAt());
+    return 'Kept: '.($this->format ??= app(Format::class))->time($lost->writtenAt());
 }
 
 /** @return list<ListRow> */

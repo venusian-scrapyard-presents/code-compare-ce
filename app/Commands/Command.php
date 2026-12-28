@@ -43,4 +43,13 @@ readonly class Command
         public ?string $replaces = null,
         public ?Closure $caption = null,
     ) {}
+
+    /**
+     * The shortcut on the system the app runs on: its own on a Mac, and elsewhere the one config/shortcuts.php has
+     * for it, if it has one.
+     */
+    public function keys(?bool $isMac = null): ?string
+    {
+        return $isMac ?? PHP_OS_FAMILY === 'Darwin' ? $this->shortcut : config('shortcuts')[$this->id] ?? $this->shortcut;
+    }
 }

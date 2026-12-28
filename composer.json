@@ -12,18 +12,17 @@
     "license": "GPL-3.0-or-later",
     "require": {
         "php": "~8.4.27||^8.5.12",
-        "jovian/topside-appkit": "^0.12.0",
-        "jovian/topside-avkit": "^0.12.0",
+        "ext-parallel": "^1.2",
+        "jovian/topside-appkit": "^0.12.1",
         "jovian/topside-mindbrix": "^0.12.0",
-        "jovian/topside-raven": "^0.12.1",
         "venusian/framework": "^0.12.0",
         "venusian/probe": "^0.12.0",
-        "venusian/topside": "^0.12.0"
+        "venusian/topside": "^0.12.3"
     },
     "require-dev": {
         "fakerphp/faker": "^1.24",
         "mockery/mockery": "^1.6",
-        "pestphp/pest": "^4.7"
+        "pestphp/pest": "^5"
     },
     "autoload": {
         "psr-4": {
@@ -71,40 +70,30 @@
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
-    "repositories": [{
-        "name": "topside-raven",
-        "type": "path",
-        "url": "../../jovian/topside-raven",
-        "options": {
-            "symlink": true
+    "repositories": [
+        {
+            "name": "topside",
+            "type": "path",
+            "url": "../../venusian/topside",
+            "options": {
+                "symlink": true
+            }
+        },
+        {
+            "name": "topside-appkit",
+            "type": "path",
+            "url": "../../jovian/topside-appkit",
+            "options": {
+                "symlink": true
+            }
+        },
+        {
+            "name": "topside-mindbrix",
+            "type": "path",
+            "url": "../../jovian/topside-mindbrix",
+            "options": {
+                "symlink": true
+            }
         }
-    },{
-        "name": "topside-avkit",
-        "type": "path",
-        "url": "../../jovian/topside-avkit",
-        "options": {
-            "symlink": true
-        }
-    },{
-        "name": "topside-mindbrix",
-        "type": "path",
-        "url": "../../jovian/topside-mindbrix",
-        "options": {
-            "symlink": true
-        }
-    },{
-        "name": "topside-appkit",
-        "type": "path",
-        "url": "../../jovian/topside-appkit",
-        "options": {
-            "symlink": true
-        }
-    },{
-        "name": "topside",
-        "type": "path",
-        "url": "../../venusian/topside",
-        "options": {
-            "symlink": true
-        }
-    }]
+    ]
 }

@@ -2,6 +2,7 @@
 
 namespace App\Commands;
 
+use App\Workspace\Comparison;
 use App\Workspace\Tab;
 use App\Workspace\Workspace;
 use InvalidArgumentException;
@@ -65,6 +66,10 @@ class Registry
      */
     public function replacing(string $item): ?Command
     {
+        if ($this->isForField($item)) {
+            return null;
+        }
+
         return array_find(
             $this->commands,
             fn (Command $command) => $command->replaces === $item && $this->belongs($command, $this->workspace->active),
@@ -127,6 +132,18 @@ class Registry
         ($this->get($id)->run)($this->workspace, $tab ?? $this->workspace->active);
 
         return true;
+    }
+
+    /**
+     * Whether an item of the base menu bar edits the field that is being typed in now, which the toolkit does
+     * by itself.
+     */
+    private function isForField(string $item): bool
+    {
+        $content = $this->workspace->active->content;
+
+        return $content instanceof Comparison && ! $content->hasKeyboard
+            && in_array($item, ['standard.undo', 'standard.redo', 'standard.cut', 'standard.copy', 'standard.paste', 'standard.select-all'], true);
     }
 
     private function belongs(Command $command, Tab $tab): bool

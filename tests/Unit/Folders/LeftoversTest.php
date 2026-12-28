@@ -31,7 +31,7 @@ afterEach(function () {
  *
  * @return array<string, int>
  */
-function statusOf(int $mode, int $changed): array
+function leftoverStatus(int $mode, int $changed): array
 {
     return ['mode' => $mode, 'ctime' => $changed, 'mtime' => 0];
 }
@@ -63,7 +63,7 @@ it('removes one that has not changed for longer than the given time', function (
 });
 
 it('takes one for stale after an hour, unless it is given another time', function () {
-    $file = fn (int $age) => statusOf(0100644, 1_000_000 - $age);
+    $file = fn (int $age) => leftoverStatus(0100644, 1_000_000 - $age);
 
     expect(new Leftovers)->staleAfter->toBe(3600)
         ->and(new Leftovers()->isStale($file(3600), 1_000_000))->toBeFalse()
@@ -84,7 +84,7 @@ it('goes by when a file last changed, not by the time it carries from its source
 });
 
 it('takes nothing but a regular file for stale', function (int $mode) {
-    expect(new Leftovers(staleAfter: 0)->isStale(statusOf($mode, 0), 1_000_000))->toBeFalse();
+    expect(new Leftovers(staleAfter: 0)->isStale(leftoverStatus($mode, 0), 1_000_000))->toBeFalse();
 })->with(['a link' => 0120755, 'a folder' => 040755, 'a pipe' => 010644]);
 
 it('leaves out a link of such a name without removing it or what it leads to', function () {

@@ -64,7 +64,7 @@ The dialog has "Move to the Trash", checked until the user unchecks it, and the 
 | Before each item | It must still be a file, a link or a folder as the folders showed, and a file must have the size and time it had | The same |
 | A folder with something the folders did not show | Goes to the trash with it | Stays, and the thing is named |
 | The item is gone already | Counts as done | Counts as done |
-| Return in the dialog | Presses "Move to Trash" | Presses Cancel |
+| Return in the dialog | Presses "Move to Trash" | Presses Cancel, as Escape does |
 
 Whatever fails, the item is where it was and is reported with the reason. The others go on. Stop begins nothing more.
 

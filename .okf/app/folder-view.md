@@ -99,6 +99,8 @@ All belong to folder tabs. Only Copy and Move change files on disk, and they ask
 
 Every color is named in `config/colors.php`, once for a light window and once for a dark one; see [settings and appearance](settings.md). `config/toolkits/<toolkit>.php` may give its own for any of them, with the text sizes, the width of the scroll bar, and the sizes and symbols of the toolbars; every toolkit's file has the same keys. `LookServiceProvider` puts the file of the toolkit in use at `config('toolkit')` and its colors over the app's. Rows are set in the `interface` font of `config/fonts.php`.
 
+Escape in a path or in the filter field puts back what was there and gives the rows the keyboard.
+
 # Decisions
 
 | Decision | Reason |
@@ -107,7 +109,7 @@ Every color is named in `config/colors.php`, once for a light window and once fo
 | The color spot is a file's whole mark, a square | A folder can have several statuses, and its mark has their colors |
 | A row selected on either side is highlighted across both, and a right-click on it keeps the selection | Which side is selected still counts, for the commands and the status bar |
 | The tab is named after the two folders when both have one name | The list on home still tells such sessions apart by their parents |
-| Dates have the words of an English format whatever the locale | Topside does not say which region the system is set to. "Today" follows the clock, and is put right when the row is next drawn |
+| Dates have English words, and the order and the clock of the system's region settings (`Format`, from the toolkit's `datePattern()`). A toolkit that does not say gives "Dec 28, 2026 at 2:05:46 PM" | The app is in English, and a date is read fastest in the order one is used to. "Today" follows the clock, and is put right when the row is next drawn |
 | Kilobytes are 1,024 bytes, and nothing smaller has a unit of its own | A small size reads in KB too |
 | A pair that is the same has a spot in the text color | It is the color of that status |
 | Files that are the same add nothing to a folder's mark | "Only same files" is the plain folder |
@@ -142,9 +144,6 @@ Without a window, 1164 by 600 points at scale 2: 34 ms, of which the app's own p
 
 # What it waits on
 
-- **Escape in a path field.** `TextInput` has no event for it, so Escape does not restore the path; leaving the field does.
-- **Select All in a path field.** The toolkit's standard Edit items do not act on a focused text field, so Command-A selects the rows also while a path is being edited.
-- **The person's date format.** Topside does not say which region the system is set to, nor whether it has a 24-hour clock.
 - **Copy Filename** and **Browse** are not built. Topside has the clipboard and the folder chooser they need.
 
 [^component]: The FolderView component

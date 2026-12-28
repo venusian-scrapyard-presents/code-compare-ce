@@ -99,6 +99,19 @@ class AppSettings
     }
 
     /**
+     * Whether a backup of a file is kept before a save replaces it, which it is not until the user says so.
+     */
+    public function keepsBackups(): bool
+    {
+        return $this->recall('keeps_backups') === true;
+    }
+
+    public function rememberKeepsBackups(bool $keeps): void
+    {
+        $this->remember('keeps_backups', $keeps);
+    }
+
+    /**
      * The folders last compared, the newest first.
      *
      * @return list<string>

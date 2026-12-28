@@ -85,7 +85,11 @@ class FolderCommands
         );
 
         return [
-            $select('folders.select-all', 'Select All Rows', fn (FolderComparison $folders) => $folders->selection->selectAll(), $hasRows, shortcut: 'Primary+A', beginsSection: true),
+            self::command(
+                'folders.select-all', 'Select All Rows', null,
+                self::touching(fn (FolderComparison $folders) => $folders->selection->selectAll()), $hasRows,
+                shortcut: 'Primary+A', replaces: 'standard.select-all',
+            ),
             $select('folders.select-all-files', 'Select All Files', fn (FolderComparison $folders) => $folders->selection->selectAllFiles(), $hasRows, shortcut: 'Primary+Shift+A'),
             $select('folders.select-left', 'Select Left Side Only', fn (FolderComparison $folders) => $folders->selection->limitTo(Side::LEFT), $hasSelection),
             $select('folders.select-right', 'Select Right Side Only', fn (FolderComparison $folders) => $folders->selection->limitTo(Side::RIGHT), $hasSelection),
@@ -201,7 +205,8 @@ class FolderCommands
                 'Delete…',
                 Group::ACTIONS,
                 fn (Workspace $workspace) => $deletions->ask($workspace->active),
-                fn (FolderComparison $folders) => ! $folders->isRunning() && array_any(Side::cases(), $folders->hasSelectedOn(...)),
+                // In a path that is being typed, these keys delete to the start of the line.
+                fn (FolderComparison $folders) => $folders->hasKeyboard && ! $folders->isRunning() && array_any(Side::cases(), $folders->hasSelectedOn(...)),
                 shortcut: 'Primary+Backspace',
             ),
             self::command('folders.next-difference', 'Next Difference', Group::ACTIONS, fn (Workspace $workspace) => self::goToDifference($workspace, 1), $hasRows, shortcut: 'Ctrl+Alt+Down', beginsSection: true),
@@ -237,11 +242,12 @@ class FolderCommands
     private static function command(
         string $id,
         string $title,
-        Group $group,
+        ?Group $group,
         Closure $run,
         ?Closure $enabled = null,
         ?string $shortcut = null,
         bool $beginsSection = false,
+        ?string $replaces = null,
     ): Command {
         return new Command(
             id: $id,
@@ -256,6 +262,7 @@ class FolderCommands
                 return ! is_null($folders->tree) && (is_null($enabled) || $enabled($folders));
             },
             beginsSection: $beginsSection,
+            replaces: $replaces,
         );
     }
 

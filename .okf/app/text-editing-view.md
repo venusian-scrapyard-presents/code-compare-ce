@@ -31,7 +31,7 @@ sources:
 | Class | For |
 |---|---|
 | `Workspace\TextEditor` | What a key, a copy button or a command does to the texts, at the caret and the selection |
-| `Workspace\TextSaver` | Saves a side, with every question on the way |
+| `Workspace\TextSaver` | Saves a side, with every question on the way, and with a backup of the file it replaces when the settings ask for one |
 | `Workspace\UnsavedText` | Asks about unsaved text before something would drop it, then goes on |
 | `Workspace\DiskCheck` | Looks whether the files changed when the tab or the window comes to the front, or `FileWatch` says so, and asks which to read again |
 | `Workspace\FileWatch` | A resource on the loop that wakes it when another program changes a file of the active tab's text comparison, while the window stays where it is. It uses the framework's `FileChange` wake through `Loop::resource()`, where `Loop::supports()` says the loop can wait for files; elsewhere it joins nothing. A file that woke the loop is let go of once and watched anew, since a program that saves by putting a new file in place leaves the watch on the old one |
@@ -62,7 +62,7 @@ A paste asks for `TextWork::ALIGN_PASTE`. `TextReader` has a worker align its ro
 
 `Command` has two more parts for them. `replaces` names an item of the bar in `config/ui-toolkits.php` whose place the command takes. `caption` gives the title as it is now.[^commands]
 
-Undo, Redo, Cut, Copy, Paste and the commands that delete part of a line are disabled while the text has not the keyboard (`TextComparison::$hasKeyboard`). Command-V in a path field must not paste into the file.
+Undo, Redo, Cut, Copy, Paste and Select All leave the Edit menu to the toolkit's standard items while the text has not the keyboard (`Comparison::$hasKeyboard`), so those keys act on the path that is being typed. The commands that delete part of a line are disabled then. The same goes for Select All and Delete in the folder view.
 
 Keys that only have Control or Option do not all reach the menu while the canvas has the keyboard. The system makes editing commands of most of them, and the view tells Return with Control or Option apart by the key.
 
@@ -73,6 +73,7 @@ Keys that only have Control or Option do not all reach the menu while the canvas
 | The file was changed on disk since | Replace, Cancel |
 | It is write-protected | Save, Cancel |
 | Nothing can be written there | The reason is shown and the save panel opens |
+| The backup of the file cannot be written | The same, and the file is not saved |
 | The encoding cannot hold the text | Save as UTF-8, Save as UTF-16, Cancel, with the characters |
 | Closing, home, quitting, reloading, another file on a side | For each unsaved side: Save, Cancel, Discard. Nothing is done until all are answered |
 | One file changed on disk | Reload, Not Now. With unsaved text on that side: Keep Mine, Reload, and what would be lost. Asked once for each change |
@@ -82,6 +83,18 @@ Keys that only have Control or Option do not all reach the menu while the canvas
 - After a save the row's folder is read again. When both files there are the ones that are open, the row also gets what comparing the texts found, so that two files merged to the same bytes show as the same whatever their times.
 - While something is being asked, no command of the menu bar runs.
 - Unsaved text is written down while it is edited, for the case that the app ends without asking: see [recovery](recovery.md).
+
+## A backup before a save
+
+*Keep a backup of a file before saving over it* in the [settings](settings.md) is off until the user checks it, and holds from the next save on. With it on, a save that replaces a file first copies the file, as it is on disk at that moment, into the folder for backups (`config/backups.php`, `storage/app/private/backups`).
+
+- A backup is `<folder>/<SHA-1 of the file's path>/<YYYYmmdd-HHMMSS>-<the file's name>`, with the time of the save in UTC. A further save in the same second has a number after the time, from 2 on: `20261228-101500-2-notes.txt`.
+- The folders are for the user alone (mode 0700) and so is a backup (0600), whatever the file itself allows.
+- The 5 newest backups of a file stay (`keep`), and older ones are deleted after each save. The newest are those with the latest time in their names, and of one second those with the highest number.
+- A save that makes the file has nothing to back up: a new file, one that is gone, a name under *Save File As…* that no file has. A file that *Save File As…* replaces is backed up.
+- A save that asks first leaves no backup until the user has said yes. What is kept then is the file as it is at that moment, so after *Replace* it is what the other program wrote.
+- When the backup cannot be written, the file is not saved: it is as it was, nothing is left beside it, the notice says that its backup could not be written and in which folder, and the save panel opens. A place where no file is takes the text.
+- With the box cleared, a save does what it does without backups and touches nothing in their folder. The backups that are there stay.
 
 ## A side with no file
 
@@ -96,6 +109,7 @@ A row with a file on one side opens with a new file on the other. Its path is wh
 | Part | Shows |
 |---|---|
 | A bar above each side | Time, size, file format, encoding and line endings of the file on disk (`TextFileInfo`) |
+| The encoding in that bar | A button with a menu: As Found in the File, and the fifteen encodings. The one chosen is checked (`EncodingChoice`) |
 | Copy buttons | A yellow arrow towards the other side for a section and a blue one for the selected rows, a red cross when only lines are taken out there, both when some are |
 | Change bar, and a strip in the thumbnail | Yellow for lines that are not saved, green for those that were edited and saved |
 | Under each side | Line and column of the caret, and what is there in the file's format |
@@ -111,6 +125,8 @@ A row with a file on one side opens with a new file on the other. Its path is wh
 | Typing over whole rows replaces the group the caret is in; a paste that ends with a line ending takes the last row's ending too | Whole lines go in for whole lines |
 | Characters selected over hidden rows cannot be typed over or cut. Copying them leaves the hidden rows out | They would change lines the user does not see |
 | A copy across says when rows that differ were hidden and left out | The user cannot see that they were left out |
+| Choosing an encoding reads that side from disk again. Unsaved text of the side is asked about first, *Keep Mine* or *Read Again*; the other side keeps its text | The bytes on disk are what the encoding is about |
+| The choice holds while the files are open, over a reload and a save, and is not remembered after that | The bytes show the right encoding of nearly every file, and a remembered wrong one would be hard to notice |
 | The copy button of the selection is there when whole rows are selected or more than one row, whether or not anything in them differs. Pressed where the other side has the same already, it says so in a notice | A word selected in a line is not a choice of rows. One line is copied by a click in the gutter and one on the blue arrow, wherever the line is |
 | The button on the other side's gutter stays with its section | The selection is on one side |
 | A file that changed on disk is never read again without a question, and both are asked about at once | The text on screen does not change under the user. One question serves for both files |
@@ -132,10 +148,7 @@ About 14 ms of a key, measured without a window, is the app's own: counting the 
 
 # What it waits on
 
-- **One dialog for both unsaved sides**, with check boxes, and **the list of all encodings** are not built. Topside has the dialog that holds a view.
-- **Discard marked as destructive**: a button of an alert has no role.
-- **Choosing another encoding** in the bar above a side.
-- **Backups before saving**: later.
+- **One dialog for both unsaved sides**, with check boxes, and **the list of all encodings when a save cannot keep a character** are not built. Topside has the dialog that holds a view.
 
 [^workspace]: TextEditor, TextSaver, UnsavedText, DiskCheck, SavedRows, Questions, Clipboard
 [^commands]: TextEditCommands, TextFileCommands and AppCommands

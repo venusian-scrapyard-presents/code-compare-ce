@@ -167,7 +167,7 @@ it('lets Return move to the trash, and has it press Cancel when the files would 
 
     expect($toTrash->roles())->toBe(['cancel' => ButtonRole::CANCEL, 'start' => ButtonRole::DEFAULT])
         ->and($names($toTrash))->toContain('to-trash', 'left')->not->toContain('for-good', 'right')
-        ->and($forGood->roles())->toBe(['cancel' => ButtonRole::DEFAULT, 'start' => ButtonRole::NORMAL])
+        ->and($forGood->roles())->toBe(['cancel' => ButtonRole::DEFAULT_CANCEL, 'start' => ButtonRole::NORMAL])
         ->and($names($forGood))->toContain('to-trash', 'for-good')
         ->and($names($withoutTrash))->toContain('for-good')->not->toContain('to-trash');
 

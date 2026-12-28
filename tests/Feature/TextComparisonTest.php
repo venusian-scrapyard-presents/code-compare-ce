@@ -107,7 +107,7 @@ it('puts the text commands in the menus while a text comparison is active, and t
     foreach (TextCommands::all() as $command) {
         $item = $bar->findById($command->id);
 
-        if (is_null($command->group)) {
+        if (is_null($command->group) && is_null($command->replaces)) {
             expect($item)->toBeNull();
 
             continue;
@@ -330,7 +330,15 @@ it('shows the names of the steps in the Edit menu, in the place of its standard 
     // A path has the keyboard now.
     $view->blurred();
     $this->workspace->touch($tab);
-    expect(($this->bar)()->findById('text.undo')->enabled)->toBeFalse();
+    expect(array_map(fn (object $item) => $item->key(), array_slice($edit()->items, 0, 6)))
+        ->toBe(['standard.undo', 'standard.redo', null, 'standard.cut', 'standard.copy', 'standard.paste'])
+        ->and(($this->bar)()->findById('standard.select-all'))->not->toBeNull()
+        ->and(($this->bar)()->findById('text.select-all'))->toBeNull();
+
+    $view->focused();
+    $this->workspace->touch($tab);
+    expect(($this->bar)()->findById('text.select-all')->shortcut->toSpec())->toBe('Primary+A')
+        ->and(($this->bar)()->findById('standard.select-all'))->toBeNull();
 });
 
 it('says above each side what file it has', function () {

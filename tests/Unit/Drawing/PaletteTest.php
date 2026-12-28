@@ -48,7 +48,8 @@ it('has every colour, in every toolkit, for a light window and a dark one', func
 
             $own = array_diff_key($look['colors'], ['dark' => []]);
 
-            expect(array_keys($look))->toBe(['colors', 'text', 'scroll-bar', 'toolbar', 'symbols'])
+            expect(array_keys($look))->toBe(['colors', 'text', 'sheet', 'scroll-bar', 'toolbar', 'symbols'])
+                ->and($look['sheet'])->toBeIn(['canvas', 'pixels'])
                 ->and(array_diff(array_keys($own), $names))->toBe([])
                 ->and(array_keys($look['colors']['dark'] ?? $own))->toBe(array_keys($own))
                 ->and(array_keys($look['text']))->toBe(['interface', 'code', 'numbers']);

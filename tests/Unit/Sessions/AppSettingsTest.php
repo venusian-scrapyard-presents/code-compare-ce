@@ -17,7 +17,8 @@ it('starts with the specified defaults', function () {
     expect($this->settings->windowFrame())->toBeNull()
         ->and($this->settings->homePanelShare())->toBe(0.2)
         ->and($this->settings->contentCompareChoice())->toEqual(new ContentCompareChoice(Method::BINARY, showResults: false))
-        ->and($this->settings->recentFolders())->toBe([]);
+        ->and($this->settings->recentFolders())->toBe([])
+        ->and($this->settings->keepsBackups())->toBeFalse();
 });
 
 it('gives back what was remembered', function () {
@@ -34,6 +35,17 @@ it('gives back what was remembered', function () {
     expect($settings->windowFrame())->toEqual($frame)
         ->and($settings->homePanelShare())->toBe(0.35)
         ->and($settings->contentCompareChoice())->toEqual($choice);
+});
+
+it('keeps no backup before saving over a file until it is told to, and remembers what it is told', function () {
+    expect($this->settings->keepsBackups())->toBeFalse();
+
+    $this->settings->rememberKeepsBackups(true);
+    expect($this->settings->keepsBackups())->toBeTrue()
+        ->and(new AppSettings()->keepsBackups())->toBeTrue();
+
+    $this->settings->rememberKeepsBackups(false);
+    expect(new AppSettings()->keepsBackups())->toBeFalse();
 });
 
 it('keeps the divider of home within a tenth and six tenths', function () {
@@ -65,12 +77,13 @@ it('keeps twenty recent folders by itself', function () {
 it('takes the default for a stored value it cannot use', function () {
     $table = $this->app['db']->connection()->table('app_settings');
 
-    foreach (['window_frame', 'home_panel_share', 'content_compare', 'recent_folders'] as $key) {
+    foreach (['window_frame', 'home_panel_share', 'content_compare', 'recent_folders', 'keeps_backups'] as $key) {
         $table->insert(['key' => $key, 'value' => '"nonsense"']);
     }
 
     expect($this->settings->windowFrame())->toBeNull()
         ->and($this->settings->homePanelShare())->toBe(0.2)
         ->and($this->settings->contentCompareChoice())->toEqual(new ContentCompareChoice)
-        ->and($this->settings->recentFolders())->toBe([]);
+        ->and($this->settings->recentFolders())->toBe([])
+        ->and($this->settings->keepsBackups())->toBeFalse();
 });

@@ -61,7 +61,7 @@ A run says only what is its own: what a worker is given for an item, the gig, wh
 1. Every folder between each base folder and the file must be a real folder. None may be a link.
 2. Missing folders are made on the other side.
 3. The target must be what the plan said: nothing, or a file with that size and time.
-4. The source is copied to `.codecompare-` and 16 hexadecimal digits in the target's folder, and sent to the disk.
+4. The source is copied to `.codecompare-` and 16 hexadecimal digits in the target's folder, and sent to the disk. `App\Folders\TemporaryName` makes the name.
 5. The copy is compared with the source byte for byte. The source must still have the size, times and identity it had before.
 6. The target is checked again, and the temporary file is renamed over it.
 7. For a move the target is compared with the source once more. Only then is the source removed.
@@ -76,7 +76,9 @@ Whatever fails, the temporary file is removed and the item is reported with the 
 | The app quits, or Control-C | The same: the workers hold the signal back until their item is finished. A very large file holds up the end of the app |
 | A worker is killed | The old file. The app knows the name of the temporary file and removes it |
 | The app is killed | The workers finish their items, and then end |
-| The app and its workers are killed together, or the computer goes off | The old file, and a temporary file that nobody removes. The folder view shows it as a file on one side |
+| The app and its workers are killed together, or the computer goes off | The old file, and a temporary file. The folder view does not show it, and a later reading of its folder removes it |
+
+A temporary file is never a row. Reading a folder leaves out every file and link under such a name, and removes the regular files among them whose status last changed more than an hour ago. Until then, and where it cannot be removed, the file stays without being shown. A link that was left behind is not removed. More is in [the folder engine](/engines/folders.md).
 
 # Decisions
 
@@ -101,7 +103,7 @@ Whatever fails, the temporary file is removed and the item is reported with the 
 | A copied file shows as compared, with `=` | Its copy was checked byte for byte. It also clears an earlier difference between files of the same size and time |
 | Compare Contents, Swap Sides and choosing another folder wait while files are copied | They would read files that are being written, or drop the run |
 | Copy and move wait while contents are compared | One operation at a time |
-| Return copies. On a move it presses Cancel | A move takes files away |
+| Return copies. On a move it presses Cancel, as Escape does | A move takes files away |
 
 # What was seen
 
@@ -115,7 +117,6 @@ In driven runs of the app on the development Mac on 2026-12-26, on folders made 
 
 # What it waits on
 
-- **Escape in the dialog of a move.** A Topside button is either the one Return presses or the one Escape presses. Cancel is the first here, so Escape does nothing. It needs a button that can be both.
 - **Quitting during a run.** The files are finished, but a worker may then log a broken pipe, as in [Compare Contents](compare-contents.md): the framework's pool closes its pipes before the worker has answered.
 
 [^engine]: App\Folders\Transfers

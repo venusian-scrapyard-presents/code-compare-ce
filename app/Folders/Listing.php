@@ -5,7 +5,8 @@ namespace App\Folders;
 /**
  * One folder level as it was read: its entries in name order, or the reason it could not be read.
  *
- * Reading needs only a path and the settings, and gives plain data, so it can run in a worker.
+ * Reading needs only a path and the settings, and gives plain data, so it can run in a worker. The
+ * app's own temporary files are no entries, and those that are stale are removed as the folder is read.
  */
 readonly class Listing
 {
@@ -34,8 +35,10 @@ readonly class Listing
 
     /**
      * Read the direct children of a folder.
+     *
+     * @param  Leftovers  $leftovers  Which of the app's temporary files in it are stale.
      */
-    public static function read(string $path, Settings $settings = new Settings): self
+    public static function read(string $path, Settings $settings = new Settings, Leftovers $leftovers = new Leftovers): self
     {
         clearstatcache(true);
 
@@ -62,7 +65,7 @@ readonly class Listing
                 continue;
             }
 
-            $entry = self::readEntry($path, $name, $settings->followLinks);
+            $entry = self::readEntry($path, $name, $settings->followLinks, $leftovers);
 
             if (! is_null($entry)) {
                 $entries[] = $entry;
@@ -73,14 +76,24 @@ readonly class Listing
     }
 
     /**
-     * Look at one entry, or give null when it has gone since its name was listed.
+     * Look at one entry, or give null when it has gone since its name was listed, or is a temporary
+     * file of the app. A stale one of those is removed. When it cannot be, it stays, and is no entry
+     * all the same.
      */
-    private static function readEntry(string $folder, string $name, bool $followLinks): ?Entry
+    private static function readEntry(string $folder, string $name, bool $followLinks, Leftovers $leftovers): ?Entry
     {
         $path = self::join($folder, $name);
         $stat = @lstat($path);
 
         if ($stat === false) {
+            return null;
+        }
+
+        if ($leftovers->owns($name, $stat)) {
+            if ($leftovers->isStale($stat, time())) {
+                @unlink($path);
+            }
+
             return null;
         }
 

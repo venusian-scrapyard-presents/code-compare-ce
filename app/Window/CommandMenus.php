@@ -79,7 +79,7 @@ class CommandMenus
                 $command = $commands->get($id);
                 $title = $commands->title($id);
                 $item = is_null($command->checked) ? Item::make($title, $id) : Toggle::make($title, $id, $commands->isChecked($id));
-                $items[] = $item->shortcut($command->shortcut)->enabled($commands->isEnabled($id));
+                $items[] = $item->shortcut($command->keys())->enabled($commands->isEnabled($id));
             }
         }
 

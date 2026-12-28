@@ -97,6 +97,10 @@ Whether Open Session is enabled depends on the database, so `CommandServiceProvi
 | The folder view's name, its painter and its canvas path have the tab's id | Several can be open at once |
 | The rows take the keyboard when their tab becomes active, also because another closed | The next key is meant for them |
 
+# The window's place
+
+`App\Window\WindowPlaceKeeper` puts the stored `WindowFrame` in `ui-toolkits.window` before the window opens, and stores a new one half a second after the window was moved or resized, or as the app ends. When the display it was on is gone, the toolkit moves it to one that is there. A window that fills a display of its own keeps the place it had before.
+
 # What it waits on
 
 - **Where the divider opens.** `<SplitView>` on AppKit opens within some tens of points of the position it is given: at a fifth of 1,200 points it stood at 200 in one run and at 260 in another. Dragging it works, and where it is left is kept.

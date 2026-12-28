@@ -58,7 +58,8 @@ In `App\Text\Saving`:[^saving]
 | `TextPair` | Two files read and compared, ready to edit. Plain data |
 | `TextFile`, `FileStamp`, `FileChange` | Where a side came from; its size and time then; none, changed or gone since |
 | `FileWriter` | Puts bytes at a path by a temporary file and a rename |
-| `SaveOutcome`, `SaveFailed` | What came of a save, the two questions included; a path that cannot be written |
+| `SaveOutcome`, `SaveFailed` | What came of a save, the two questions included; a path that cannot be written, or a backup that cannot be |
+| `Backups` | Keeps a file as it was before a save replaced it: a folder for each file, with its newest few |
 
 `App\Text` gained, for this: `Document::splice()` (a stretch of lines replaced, endings included) and `settled()`, `split()` made public, `useEncoding()` and an encoding for `toBytes()`; `Comparison::fromBlocks()`, `shift()`, `document()`, `rowOf()`, `lineFrom()` and `sectionAt()`; `RowRange`; `Row::line()`; `Line::equals()`; `Side::other()`; two more reasons in `ReadOnlyDocument`.
 
@@ -118,6 +119,27 @@ $editing->save(Side::RIGHT);                               // a SaveOutcome
 - **A side with no file** has an empty path and can be edited. `placeAt($side, $path)` says where its file is to be, and `save()` makes it. Until then `source()` gives an empty path for it.
 - **Recovered text:** `markUnsaved($side, $lines)` says that a side was opened with text its file does not hold. `revision($side)` is a number for the text as it is. See [recovery](/app/recovery.md).
 
+## Saving with a backup
+
+```php
+$backups = new Backups($folder, keep: 5);                  // config/backups.php
+
+$outcome = $backups->saving($path, time(), fn () => $editing->save($side, $confirmed));
+
+$backups->of($path);                                       // the backups of a file, the newest first
+$backups->folderOf($path);                                 // <folder>/<SHA-1 of the path>
+```
+
+- **The file at the path is copied before the save is called**, as it is on disk then. When the save answers anything but `SAVED`, or throws, the copy is taken away again. After `SAVED`, the backups of that file beyond the newest `keep` are deleted.
+- **Where no file is at the path**, the save is all that happens, and no folder is made.
+- **When the copy cannot be written** it throws `SaveFailed`, which names the file and the folder, and the save is not called.
+- **A backup's name** is `<YYYYmmdd-HHMMSS>-<the file's name>`, from the time that is given, in UTC. A further one of the same second has a number after the time, one more than the highest there is: `20261228-101500-2-notes.txt`.
+- **The newest** is the one with the latest time in its name, and of one second the one with the highest number. The times of the files on disk decide nothing.
+- **The folders are made with mode 0700 and a backup with 0600**, whatever the file allows.
+- **The copy is written as `.part`** in the file's folder and is given its name by a link once it is whole, so no name stands for a part of a file and a name that is taken is never replaced.
+- **A path that is not absolute** is taken from the working directory. A symbolic link is backed up under its own path and name, with the bytes of the file it leads to.
+- **Whatever else is in a file's folder** is neither listed nor deleted.
+
 # How an alignment crosses to a worker
 
 ```php
@@ -133,7 +155,7 @@ $editing->apply($found);                            // false when anything has c
 - A paste's alignment becomes part of its step: one undo takes both back.
 - Recompare is `apply($editing->recomparison($settings)->find())`. It keeps edits, edit states and what is modified, and clears the history.
 - *Reload Files* is `reload($editing->source()->read())`, where the read can be a gig's. Both files are read and both sides lose their edits; ask about unsaved text first.
-- Reloading one side is `applyReload($editing->sideReload($side)->read())`. The work reads the file, in the encoding chosen for it, and aligns it with the other side's lines as they are now. The side then has the text on disk, a new stamp, no edit marks and nothing to save. The other side keeps its `Document`, edit marks, modified state, chosen encoding and whether it can be edited. The history is cleared, because its steps name lines that are gone.
+- Reloading one side is `applyReload($editing->sideReload($side)->read())`, and `sideReload($side, $file->readAs($encoding))` reads it in another encoding, or with null in the one its bytes show. The work reads the file, in the encoding chosen for it, and aligns it with the other side's lines as they are now. The side then has the text on disk, a new stamp, no edit marks and nothing to save. The other side keeps its `Document`, edit marks, modified state, chosen encoding and whether it can be edited. The history is cleared, because its steps name lines that are gone.
 - A reload that throws `ReadFailed` leaves everything as it was.
 
 # How it works
@@ -202,6 +224,11 @@ On the same Mac, by hand: an extended attribute was still on a file after a save
 | The temporary file starts as a copy made by the system's `cp`, whose bytes are then replaced. If that does not work, only the permissions are carried over | Extended attributes and tags are to be kept, and PHP's `copy()` keeps none. A write-protected file is written from nothing, because its locks would be copied too |
 | A side with no file is written in the encoding of the other, with its mark, and an empty text takes the other's line endings | Copying a whole file to where there is none then gives the same bytes |
 | `FileStamp` is a class of its own beside the one in `App\Folders\Contents` | The two engines do not import each other |
+| A backup is written before the save is tried, and taken away when the file was not replaced | Whether a save replaces the file is known once it has. Whatever can go wrong with the backup goes wrong while the file is still as it was |
+| The time in a backup's name is in UTC | The names stay in the order of the saves where clocks are set back an hour in autumn |
+| The newest backups are told by their names | The times of the files change when the folder is copied or restored |
+| The number of a further backup in one second goes on from the highest there is | A lower number that became free when older backups were deleted would make the newest look older |
+| A backup is for the user alone, whatever the file allows | As a record of unsaved text is |
 
 Recompare clears the history, nothing is aligned again after typing, pasted text keeps its own line endings, and there is no watcher.
 
@@ -216,6 +243,7 @@ A save replaces the file, so another hard link to it keeps the old bytes.
 - Seeded random commands on both sides, undo and redo among them. The files mix all three kinds of ending. After each command, every line has its row, every row its result, and both sides are read back from their bytes as the same lines. Undoing everything gives the bytes, rows and edit states of the start, and redoing gives each state again.
 - Putting text in and taking it out held against the same on a plain string.
 - Saving on real files in a temporary folder.
+- Backups on real files, at given times: their names and modes, which of them stay, what is left when a save asks, fails or makes the file, and folders that take nothing.
 
 [^code]: App\Text\Editing
 [^saving]: App\Text\Saving

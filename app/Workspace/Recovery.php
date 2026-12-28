@@ -103,6 +103,7 @@ class Recovery
             "Discard the recovered text of {$names}?",
             'It was never saved, and is nowhere else. The files themselves are not changed.',
             ['Cancel', 'Discard'],
+            loses: 'Discard',
         );
 
         $this->questions->ask($question, function (int $answer) use ($lost): void {

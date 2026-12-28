@@ -5,7 +5,9 @@ namespace App\Workspace;
 use App\Sessions\Session;
 use App\Sessions\TextFilter;
 use App\Text\Editing\EditableComparison;
+use App\Text\Encoding;
 use App\Text\Recovery\LostComparison;
+use App\Text\Saving\TextFile;
 use App\Text\Side;
 use App\Text\Viewing\CopyButtons;
 use App\Text\Viewing\Differences;
@@ -40,11 +42,11 @@ class TextComparison extends Comparison
     /** The same for the two lines of the caret's row that are shown below both sides. */
     public readonly Viewport $detailsAcross;
 
-    /** Whether the text has the keyboard. It has not while a path is being typed, and Cut or Undo is not for it then. */
-    public bool $hasKeyboard = true;
-
     /** @var array<string, true> The sides the user wants to edit although the file looks binary, by name. */
     public array $binariesAllowed = [];
+
+    /** @var array<string, TextFile> The files to be read again in an encoding that was just chosen, by the side's name. */
+    private array $toRead = [];
 
     public private(set) TextDisplay $display;
 
@@ -389,6 +391,26 @@ class TextComparison extends Comparison
     public function ask(TextWork $work): void
     {
         $this->wanted = $work;
+    }
+
+    /**
+     * Ask for a side to be read again in an encoding, or with null in the one its bytes show.
+     */
+    public function askToReadAs(Side $side, ?Encoding $encoding): void
+    {
+        $this->toRead[$side->name] = $this->editing->file($side)->readAs($encoding);
+        $this->ask(TextWork::reload($side));
+    }
+
+    /**
+     * The file of a side that is to be read again, with the encoding it is to be read in.
+     */
+    public function takeToRead(Side $side): TextFile
+    {
+        $file = $this->toRead[$side->name] ?? $this->editing->file($side);
+        unset($this->toRead[$side->name]);
+
+        return $file;
     }
 
     /**

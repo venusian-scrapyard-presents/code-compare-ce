@@ -11,7 +11,8 @@ use Locale;
 use NumberFormatter;
 
 /**
- * Sizes, times and counts as the user reads them, in the system's time zone.
+ * Sizes, times and counts as the user reads them, in the system's time zone. The words are English, as the
+ * app's are; the order of a date and its clock are those the system gives, when it gives them.
  */
 class Format
 {
@@ -32,15 +33,17 @@ class Format
 
     /**
      * @param  (Closure(): int)|null  $clock  The Unix time now, or null for the computer's.
+     * @param  string|null  $date  The Unicode pattern for a date with its time, or null for the app's own.
+     * @param  string|null  $time  The same for a time alone.
      */
-    public function __construct(?string $locale = null, ?DateTimeZone $zone = null, ?Closure $clock = null)
+    public function __construct(?string $locale = null, ?DateTimeZone $zone = null, ?Closure $clock = null, ?string $date = null, ?string $time = null)
     {
         $locale ??= Locale::getDefault();
         $this->zone = $zone ?? self::systemZone();
         $this->clock = $clock ?? time(...);
         $pattern = fn (string $pattern) => new IntlDateFormatter($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $this->zone, null, $pattern);
-        $this->dates = $pattern("MMM d, y 'at' h:mm:ss a");
-        $this->times = $pattern("'Today,' h:mm:ss a");
+        $this->dates = $pattern($date ?? "MMM d, y 'at' h:mm:ss a");
+        $this->times = $pattern("'Today,' ".($time ?? 'h:mm:ss a'));
         $this->numbers = new NumberFormatter($locale, NumberFormatter::DECIMAL);
         $this->numbers->setAttribute(NumberFormatter::GROUPING_USED, 1);
 

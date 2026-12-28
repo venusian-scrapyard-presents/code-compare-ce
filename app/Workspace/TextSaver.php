@@ -2,8 +2,10 @@
 
 namespace App\Workspace;
 
+use App\Sessions\AppSettings;
 use App\Text\Encoding;
 use App\Text\ReadOnlyDocument;
+use App\Text\Saving\Backups;
 use App\Text\Saving\SaveFailed;
 use App\Text\Saving\SaveOutcome;
 use App\Text\Side;
@@ -14,13 +16,21 @@ use Closure;
 /**
  * Saves a side of a text comparison, with every question that can come up on the way. The text stays as
  * it is, unsaved, whenever the user says no or something goes wrong.
+ *
+ * Where the user has asked for it, the file a save replaces is kept as a backup first.
  */
 class TextSaver
 {
+    /**
+     * @param  AppSettings|null  $settings  Says whether backups are kept, each time a side is saved.
+     * @param  Backups|null  $backups  Where they are kept. Without both, none are.
+     */
     public function __construct(
         private readonly Workspace $workspace,
         private readonly Questions $questions,
         private readonly SavedRows $rows,
+        private readonly ?AppSettings $settings = null,
+        private readonly ?Backups $backups = null,
     ) {}
 
     /**
@@ -58,10 +68,13 @@ class TextSaver
             return;
         }
 
+        $save = fn (): SaveOutcome => is_null($path)
+            ? $text->editing->save($side, $confirmed, $encoding)
+            : $text->editing->saveAs($side, $path, $confirmed, $encoding);
+        $backups = $this->settings?->keepsBackups() ? $this->backups : null;
+
         try {
-            $outcome = is_null($path)
-                ? $text->editing->save($side, $confirmed, $encoding)
-                : $text->editing->saveAs($side, $path, $confirmed, $encoding);
+            $outcome = is_null($backups) ? $save() : $backups->saving($path ?? $text->path($side), time(), $save);
         } catch (SaveFailed $failure) {
             $this->tell($tab, $failure->getMessage());
             $this->askWhere($tab, $side, $then);
@@ -86,7 +99,7 @@ class TextSaver
             SaveOutcome::NOT_MODIFIED => $then(true),
             SaveOutcome::CHANGED_ON_DISK => $this->confirm(
                 $tab,
-                new Question("Replace “{$name}”?", 'Another program has changed the file since it was opened here. Saving replaces what it holds now.', ['Replace', 'Cancel']),
+                new Question("Replace “{$name}”?", 'Another program has changed the file since it was opened here. Saving replaces what it holds now.', ['Replace', 'Cancel'], loses: 'Replace'),
                 $again,
                 $then,
             ),

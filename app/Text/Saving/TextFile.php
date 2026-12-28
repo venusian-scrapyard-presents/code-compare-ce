@@ -29,6 +29,14 @@ readonly class TextFile
     }
 
     /**
+     * The same file with another encoding chosen for it, or with none.
+     */
+    public function readAs(?Encoding $encoding): self
+    {
+        return new self($this->path, $this->stamp, $encoding);
+    }
+
+    /**
      * Look at the file again.
      */
     public function change(): FileChange

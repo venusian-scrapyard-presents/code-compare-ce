@@ -62,7 +62,7 @@ public function mounted(): void
 
 /**
  * What each button is for. Return moves to the trash, from which a file can be brought back. It does not
- * delete for good: there it presses Cancel.
+ * delete for good: there it presses Cancel, as Escape does.
  *
  * @return array{cancel: ButtonRole, start: ButtonRole}
  */
@@ -70,7 +70,7 @@ public function roles(): array
 {
     return $this->toTrash
         ? ['cancel' => ButtonRole::CANCEL, 'start' => ButtonRole::DEFAULT]
-        : ['cancel' => ButtonRole::DEFAULT, 'start' => ButtonRole::NORMAL];
+        : ['cancel' => ButtonRole::DEFAULT_CANCEL, 'start' => ButtonRole::NORMAL];
 }
 
 public function isChosen(Side $side): bool
@@ -100,7 +100,7 @@ public function amount(Side $side): string
         return 'counting…';
     }
 
-    $format = new Format;
+    $format = app(Format::class);
     $plan = $this->counter->count;
 
     return implode(', ', [$format->files($plan->files($side)), $format->folders($plan->folders($side)), $format->amount($plan->bytes($side))]);

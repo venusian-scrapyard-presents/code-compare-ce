@@ -88,6 +88,7 @@ class UnsavedText
             "Save changes to {$name}?",
             ($path === '' ? 'It has no file yet.' : "It is the {$where} file, in ".dirname($path).'.')."\nDiscard loses what was changed since it was last saved.",
             ['Save', 'Cancel', 'Discard'],
+            loses: 'Discard',
         );
 
         $this->workspace->activate($tab);

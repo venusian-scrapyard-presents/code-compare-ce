@@ -156,7 +156,7 @@ class TextReader
 
     private function reload(Tab $tab, TextComparison $text, Side $side): void
     {
-        $pending = $text->editing->sideReload($side);
+        $pending = $text->editing->sideReload($side, $text->takeToRead($side));
 
         $this->submit($tab, $text, fn () => ($this->reloading)($pending), fn (FinishedReload|string $reload) => $this->reloaded($text, $side, $reload));
     }
@@ -261,12 +261,15 @@ class TextReader
     {
         $text->finish();
         $name = basename($text->path($side));
+        $before = $text->editing->file($side)->chosen;
 
         if (is_string($reload)) {
             $text->notify($reload);
         } elseif ($text->editing->applyReload($reload)) {
             $text->replaced();
-            $text->notify($this->warning($text) ?? "“{$name}” was changed by another program, and has been read again.");
+            $text->notify($this->warning($text) ?? ($reload->file->chosen === $before
+                ? "“{$name}” was changed by another program, and has been read again."
+                : "“{$name}” is read as {$reload->document->encoding->title()} now."));
         } else {
             $text->notify("“{$name}” was not read again, because the text was changed meanwhile.");
         }
@@ -295,7 +298,7 @@ class TextReader
 
             if (! is_null($document->firstDamagedLine)) {
                 $line = $document->firstDamagedLine + 1;
-                $warnings[] = "{$name} holds bytes that are not {$document->encoding->value}, first on line {$line}. It can only be read.";
+                $warnings[] = "{$name} holds bytes that are not {$document->encoding->value}, first on line {$line}. It can only be read, until its encoding is chosen above it.";
             } elseif ($document->isBinary) {
                 $warnings[] = "{$name} looks like a binary file. It is compared as text.";
             }

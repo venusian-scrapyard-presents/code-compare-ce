@@ -9,6 +9,12 @@ use App\Sessions\Session;
  */
 abstract class Comparison implements Content
 {
+    /**
+     * Whether what is compared has the keyboard. It has not while a path is being typed, and then the items
+     * of the Edit menu, such as Copy and Select All, are for that field.
+     */
+    public bool $hasKeyboard = true;
+
     public function __construct(public private(set) Session $session) {}
 
     public function title(): string

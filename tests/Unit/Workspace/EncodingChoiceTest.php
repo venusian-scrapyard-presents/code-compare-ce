@@ -83,6 +83,7 @@ it('asks before unsaved text goes, and keeps it unless told to read again', func
 
     ($this->choose)(Encoding::ISO_8859_1);
     expect($this->questions->asked)->toBe(['Read “left.txt” again as Western European (ISO-8859-1)?'])
+        ->and($this->questions->questions[0]->loses)->toBe('Read Again')
         ->and(($this->document)()->line(0)->text)->toStartWith('new ');
 
     ($this->choose)(Encoding::ISO_8859_1);

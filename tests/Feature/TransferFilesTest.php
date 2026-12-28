@@ -130,7 +130,7 @@ it('says that a move takes the files away, and lets Return cancel it', function 
     ]);
     $names = fn (object $dialog): array => array_keys(($this->elements)($dialog->render()));
 
-    expect($dialog(Action::MOVE)->roles())->toBe(['cancel' => ButtonRole::DEFAULT, 'start' => ButtonRole::NORMAL])
+    expect($dialog(Action::MOVE)->roles())->toBe(['cancel' => ButtonRole::DEFAULT_CANCEL, 'start' => ButtonRole::NORMAL])
         ->and($names($dialog(Action::MOVE)))->toContain('moving')
         ->and($dialog(Action::COPY)->roles())->toBe(['cancel' => ButtonRole::CANCEL, 'start' => ButtonRole::DEFAULT])
         ->and($names($dialog(Action::COPY)))->not->toContain('moving');

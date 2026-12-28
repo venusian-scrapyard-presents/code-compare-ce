@@ -119,7 +119,7 @@ More is in [text documents](/engines/text-documents.md), [text alignment](/engin
 
 # Storage
 
-- SQLite through the framework's models (`use_database` on): remembered sessions (kind, both paths, settings, last opened) and app settings (the last compare method, the appearance, home's divider).
+- SQLite through the framework's models (`use_database` on): remembered sessions (kind, both paths, settings, last opened) and app settings (the last compare method, the appearance, home's divider, whether backups are kept).
 - Comparison results are never stored; a session re-reads its folders when opened.
 
 # Tests and sketches
@@ -145,7 +145,7 @@ No test in this app opens a window.
 | D6 | A file whose contents could not be read is "could not be compared", never "same" | A match recorded because size and time agree would be a false answer |
 | D7 | A save writes a temporary file beside the target and renames it over, keeping the file's encoding, line endings and permissions | Common practice: the file is never half written |
 | D8 | Sessions live in SQLite | The framework's way |
-| D9 | AppKit is the toolkit the walk is proven on; Raven follows | macOS is where the app is used first |
+| D9 | AppKit is the toolkit the walk is proven on; GTK 4 follows, for Linux | macOS is where the app is used first |
 
 # Rules that guard an answer or the user's work
 

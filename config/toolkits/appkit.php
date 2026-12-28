@@ -16,6 +16,11 @@
 | of its font in config/fonts.php. The interface font at 13 points is what
 | macOS sets its lists in.
 |
+| 'sheet': what the compare views are painted on. 'canvas' has the painter
+| draw on the toolkit's canvas itself; 'pixels' has it paint a picture on a
+| thread of its own, which the toolkit then shows, for a toolkit that has no
+| canvas a painter could draw on.
+|
 | 'scroll-bar': how wide the toolkit's scroll bar is, in points, so that what
 | is above a list can line up with it.
 |
@@ -54,6 +59,8 @@ return [
         'code' => 12.0,
         'numbers' => 7.0,
     ],
+
+    'sheet' => 'canvas',
 
     'scroll-bar' => 16,
 

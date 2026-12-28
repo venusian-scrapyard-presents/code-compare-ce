@@ -61,14 +61,14 @@ public function moves(): bool
 }
 
 /**
- * What each button is for. Return copies, but it does not move: there it presses Cancel.
+ * What each button is for. Return copies, but it does not move: there it presses Cancel, as Escape does.
  *
  * @return array{cancel: ButtonRole, start: ButtonRole}
  */
 public function roles(): array
 {
     return $this->moves()
-        ? ['cancel' => ButtonRole::DEFAULT, 'start' => ButtonRole::NORMAL]
+        ? ['cancel' => ButtonRole::DEFAULT_CANCEL, 'start' => ButtonRole::NORMAL]
         : ['cancel' => ButtonRole::CANCEL, 'start' => ButtonRole::DEFAULT];
 }
 
@@ -89,7 +89,7 @@ public function amount(): string
         return 'Counting…';
     }
 
-    $format = new Format;
+    $format = app(Format::class);
     $plan = $this->counter->count;
 
     return implode(', ', [$format->files($plan->files), $format->folders($plan->folders), $format->amount($plan->bytes)]);

@@ -6,13 +6,23 @@ use App\Drawing\Palette;
 use App\Window\WindowLook;
 use App\Sessions\AppearanceChoice;
 use App\Sessions\AppSettings;
+use App\Sessions\Session;
+use App\Text\Editing\EditableComparison;
+use App\Text\Editing\Position;
+use App\Text\Saving\Backups;
+use App\Text\Saving\PairSource;
+use App\Text\Side;
+use App\Workspace\TextSaver;
+use App\Workspace\Workspace;
 use Surface\Contracts\Toolkits\Mail\Menus\MenuItemClicked;
 use Surface\Contracts\Toolkits\Mail\Windows\WindowAppearanceChanged;
 use Surface\Contracts\Windowing\Appearance;
 use Surface\Toolkits\Menus\About;
 use Surface\Toolkits\Menus\Item;
 use Surface\Toolkits\Menus\StandardItem;
+use Surface\Toolkits\Views\Elements\Element;
 use Surface\Toolkits\Views\Sharp;
+use Tests\Fixtures\ByteFiles;
 use Tests\Fixtures\StoredApp;
 
 /*
@@ -20,12 +30,34 @@ use Tests\Fixtures\StoredApp;
  */
 
 beforeEach(function () {
-    $this->app = StoredApp::boot();
+    $this->files = new ByteFiles;
+    $this->folder = $this->files->at('backups');
+    $this->app = StoredApp::boot(fn ($app) => $app['config']->set('backups.folder', $this->folder));
     $this->window = fn (): string => $this->app['config']['colors.window'];
     $this->painted = fn (): int => Palette::configured()->color('window');
+    $this->view = function (): object {
+        $class = $this->app->make(Sharp::class)->view('views.settings.index');
+
+        return new $class;
+    };
+    $this->elements = function (Element $in): array {
+        $found = [];
+
+        foreach (array_filter($in->children()) as $child) {
+            $found = [...$found, ...(is_null($child->named()) ? [] : [$child->named() => $child]), ...($this->elements)($child)];
+        }
+
+        return $found;
+    };
+
+    // What an element was made with, which it keeps to itself.
+    $this->shown = fn (Element $element, string $part): mixed => (fn () => $this->{$part})->call($element);
 });
 
-afterEach(fn () => StoredApp::end($this));
+afterEach(function () {
+    $this->files->remove();
+    StoredApp::end($this);
+});
 
 it('has Settings under About, with its key, in the place of the standard item', function () {
     $command = $this->app->make(Registry::class)->get('app.settings');
@@ -91,4 +123,67 @@ it('shows the choice that holds, and stores another as it is chosen', function (
         ->and($this->app->make(AppSettings::class)->appearance())->toBe(AppearanceChoice::SYSTEM);
 
     $view->render();
+});
+
+it('has a section for saving under the one for appearance, and shows one of them at a time', function () {
+    $view = ($this->view)();
+
+    expect($view->sections())->toBe(['appearance' => 'Appearance', 'saving' => 'Saving'])
+        ->and(array_keys(($this->elements)($view->render())))
+        ->toContain('section-appearance', 'section-saving', 'appearance', 'choices')->not->toContain('saving', 'keep-backups', 'backups-folder');
+
+    ($this->elements)($view->render())['section-open-saving']->handlers()['click']();
+
+    expect($view->section)->toBe('saving')
+        ->and(array_keys(($this->elements)($view->render())))
+        ->toContain('section-appearance', 'section-saving', 'saving', 'keep-backups', 'backups-folder')->not->toContain('appearance', 'choices');
+});
+
+it('has a check box for backups that is off at first, with the folder they are kept in under it', function () {
+    $view = ($this->view)();
+    $view->show('saving');
+    $saving = ($this->elements)($view->render());
+
+    expect(require dirname(__DIR__, 2).'/config/backups.php')->toBe(['folder' => storage_path('app/private/backups'), 'keep' => 5])
+        ->and($this->app->make(Backups::class))->toEqual(new Backups($this->folder, 5))
+        ->and(($this->shown)($saving['keep-backups'], 'label'))->toBe('Keep a backup of a file before saving over it')
+        ->and(($this->shown)($saving['keep-backups'], 'checked'))->toBeFalse()
+        ->and($view->keepsBackups())->toBeFalse()
+        ->and(($this->shown)($saving['backups-folder'], 'text'))->toBe($this->folder)
+        ->and(array_search('backups-folder', array_keys($saving), true))->toBe(array_search('keep-backups', array_keys($saving), true) + 1);
+});
+
+it('keeps a backup from the next save after the box is checked, and none once it is cleared', function () {
+    $path = $this->files->write("a\n");
+    $other = $this->files->write("b\n", 'other.txt');
+    $tab = $this->app->make(Workspace::class)->start(Session::text($path, $other));
+    $tab->content->load(new EditableComparison(new PairSource($path, $other)->read()));
+    $tab->content->begin();
+    $tab->content->finish();
+    $save = function (string $typed) use ($tab): void {
+        $tab->content->editing->insert(Side::LEFT, Position::inLine(0), $typed);
+        $this->app->make(TextSaver::class)->save($tab, Side::LEFT);
+    };
+    $kept = fn (): array => array_map(file_get_contents(...), $this->app->make(Backups::class)->of($path));
+    $view = ($this->view)();
+    $view->show('saving');
+    $check = fn (bool $on) => ($this->elements)($view->render())['keep-backups']->handlers()['change']($on);
+
+    $save('x');
+    expect(file_get_contents($path))->toBe("xa\n")
+        ->and(file_exists($this->folder))->toBeFalse();
+
+    $check(true);
+    $save('y');
+    expect($this->app->make(AppSettings::class)->keepsBackups())->toBeTrue()
+        ->and(($this->shown)(($this->elements)($view->render())['keep-backups'], 'checked'))->toBeTrue()
+        ->and(file_get_contents($path))->toBe("yxa\n")
+        ->and($kept())->toBe(["xa\n"])
+        ->and(dirname($this->app->make(Backups::class)->of($path)[0], 2))->toBe($this->folder);
+
+    $check(false);
+    $save('z');
+    expect($this->app->make(AppSettings::class)->keepsBackups())->toBeFalse()
+        ->and(file_get_contents($path))->toBe("zyxa\n")
+        ->and($kept())->toBe(["xa\n"]);
 });

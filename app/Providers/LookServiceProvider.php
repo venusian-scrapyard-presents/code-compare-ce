@@ -3,10 +3,15 @@
 namespace App\Providers;
 
 use App\Drawing\ColorSets;
+use App\Drawing\Format;
 use App\Drawing\Palette;
+use App\Drawing\Shaders;
 use App\Window\SettingsWindow;
 use App\Window\WindowLook;
+use App\Window\WindowPlaceKeeper;
 use Surface\Contracts\Windowing\Appearance;
+use Surface\Painting\Shading\ShaderSetRepository;
+use Surface\Toolkits\Navigation\Navigator;
 use Voyager\Core\Bootstrap\ProvisionDatabase;
 use Voyager\NutsAndBolts\ServiceProvider;
 
@@ -19,7 +24,16 @@ class LookServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->registerSingleton(Palette::class, fn ($app) => new Palette($app['config']->get('colors')));
+        // Made when something is first written, which is once the window is there to ask how.
+        $this->app->registerSingleton(Format::class, function ($app) {
+            $window = $app->make(Navigator::class);
+            $pattern = fn (string $fields) => $window->attached('main') ? $window->kit('main')->datePattern($fields) : null;
+
+            return new Format(date: $pattern('yMMMdjms'), time: $pattern('jms'));
+        });
+        $this->callAfterResolving(ShaderSetRepository::class, static fn (ShaderSetRepository $sets) => $sets->register(Shaders::set()));
         $this->app->registerSingleton(WindowLook::class, fn ($app) => new WindowLook($app));
+        $this->app->registerSingleton(WindowPlaceKeeper::class, fn ($app) => new WindowPlaceKeeper($app));
         $this->app->registerSingleton(SettingsWindow::class, fn ($app) => new SettingsWindow($app));
     }
 
@@ -33,6 +47,7 @@ class LookServiceProvider extends ServiceProvider
         $look = array_replace_recursive([
             'colors' => [],
             'text' => ['interface' => 13.0, 'code' => 12.0, 'numbers' => 7.0],
+            'sheet' => 'canvas',
             'scroll-bar' => 16,
             'toolbar' => ['height' => 40, 'width' => 42, 'text' => 10],
             'symbols' => [],
@@ -51,6 +66,7 @@ class LookServiceProvider extends ServiceProvider
         // What was chosen is in the database, and the window takes its appearance as it opens, which is later.
         $this->app['signals']->listen('bootstrapped: '.ProvisionDatabase::class, function (): void {
             $this->app->make(WindowLook::class)->connect();
+            $this->app->make(WindowPlaceKeeper::class)->connect();
             $this->app->make(SettingsWindow::class)->connect();
         });
     }

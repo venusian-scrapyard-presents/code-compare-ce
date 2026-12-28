@@ -5,7 +5,7 @@
     <CommandBar key="bar" :tab="$tab">
         <Row key="filter" name="filter" align="start start" spacing="4" padding="9 0 0 0">
             <Label name="filter-label" font="11" margin="3 0 0 0">Filters:</Label>
-            <TextInput name="names" minSize="120 0" maxSize="120 0" :value="$this->filterText()" @change="typeFilter" @submit="acceptFilter" @blur="restoreFilter"
+            <TextInput name="names" minSize="120 0" maxSize="120 0" :value="$this->filterText()" @change="typeFilter" @submit="acceptFilter" @cancel="leaveField" @blur="restoreFilter"
                 tooltip="Masks of files, and of folders with a / after them, parted by ; and with a - before what is left out. The Finder's .DS_Store files are left out unless they are named." />
             <Button name="names-arrow" style="borderless" align="start center" :symbol="config('toolkit.symbols.menu')" font="8" minSize="14 22" tooltip="Choose a filter that was used before" @click="openFilters" />
         </Row>
@@ -14,7 +14,7 @@
         @foreach ($this->sides() as $side)
         <TextInput :key="$side->name" :name="$this->fieldName($side)" fill="horizontal" :value="$this->typedPath($side)" placeholder="Folder"
             @change="fn (string $path) => $this->typePath($side, $path)" @submit="fn (string $path) => $this->acceptPath($side, $path)"
-            @blur="fn () => $this->restorePath($side)"
+            @cancel="leaveField" @blur="fn () => $this->restorePath($side)"
             @drop="fn (array $paths) => $this->dropped($side, $paths)" @dragEnter="fn () => $this->hovered($side)" @dragLeave="fn () => $this->hovered(null)" />
         @endforeach
     </Row>
@@ -235,14 +235,17 @@ public function resized(int $width, int $height, float $scale): void
 
 public function focused(): void
 {
-    $this->hasFocus = true;
+    $this->hasFocus = $this->comparison()->hasKeyboard = true;
     $this->show();
+    $this->selectionChanged();
 }
 
+/** What has the keyboard now may be a path, whose keys must not reach the rows through the menus. */
 public function blurred(): void
 {
-    $this->hasFocus = false;
+    $this->hasFocus = $this->comparison()->hasKeyboard = false;
     $this->show();
+    $this->selectionChanged();
 }
 
 public function pressed(float $x, float $y, PointerButton $button, int $clicks, Modifiers $modifiers): void
@@ -453,6 +456,12 @@ public function restorePath(Side $side): void
     unset($this->typing[$side->value]);
 }
 
+/** Escape in a field. What was typed goes with the keyboard, which the rows have again. */
+public function leaveField(): void
+{
+    $this->keyboard()->take();
+}
+
 /** @param list<string> $paths */
 public function dropped(Side $side, array $paths): void
 {
@@ -653,6 +662,6 @@ private function painter(): FolderPainter
 
 private function format(): Format
 {
-    return $this->format ??= new Format;
+    return $this->format ??= app(Format::class);
 }
 @endscript

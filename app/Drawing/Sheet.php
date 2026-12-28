@@ -5,6 +5,7 @@ namespace App\Drawing;
 use Closure;
 use Surface\Contracts\Painting\PaintingFrameResult;
 use Surface\Contracts\Painting\PaintingRoute;
+use Surface\Drawing\PixelSurface;
 use Surface\Drawing\ShaderSurface;
 use Surface\Painting\Painting;
 use Surface\Painting\Routing\RoutedPainter;
@@ -17,12 +18,14 @@ use WeakReference;
  * changed. However often that is, the sheet is painted once a turn of the loop. Nothing is painted while
  * nothing changes.
  *
- * The painter draws on the canvas itself, with the graphics card, and shows each frame. It keeps no
- * picture to change a part of: it draws all of what it is handed. So every frame is the whole picture.
+ * The painter keeps no picture to change a part of: it draws all of what it is handed, so every frame is the
+ * whole picture. It draws on the canvas itself and shows each frame, or, on a toolkit whose canvas nothing
+ * else can draw on, paints pixels on a thread of its own, which the canvas then shows. The toolkit's file in
+ * config/toolkits says which.
  */
 final class Sheet
 {
-    public readonly ShaderSurface $surface;
+    public readonly ShaderSurface|PixelSurface $surface;
 
     private ?RoutedPainter $painter = null;
 
@@ -48,7 +51,7 @@ final class Sheet
         private readonly string $name,
         private readonly Closure $picture,
     ) {
-        $this->surface = new ShaderSurface;
+        $this->surface = config('toolkit.sheet') === 'pixels' ? new PixelSurface : new ShaderSurface;
         Palette::configured()->onChange($this, static fn (self $sheet) => $sheet->drawAnew());
     }
 
@@ -99,12 +102,12 @@ final class Sheet
         $this->isStale = false;
         $geometry = $this->surface->geometry();
 
-        // Once on the surface, the painter follows its size by itself.
-        if ($painter->surface() !== $this->surface && ! $painter->prepareOn($this->surface)) {
+        $isWhole = $this->isWhole || $this->sentFor !== $this->surface->generation();
+
+        if (! $this->isReady($painter)) {
             return;
         }
 
-        $isWhole = $this->isWhole || $this->sentFor !== $this->surface->generation();
         $drawing = ($this->picture)($geometry->width / $geometry->scale, $geometry->height / $geometry->scale, $isWhole);
 
         if (! is_null($drawing)) {
@@ -113,10 +116,24 @@ final class Sheet
         }
     }
 
+    /**
+     * Has the painter ready for the surface as it is. Once on a canvas it follows its size by itself; pixels
+     * are of one size, so it is given others when that changes.
+     */
+    private function isReady(RoutedPainter $painter): bool
+    {
+        if ($this->surface instanceof PixelSurface) {
+            return $this->sentFor === $this->surface->generation() || $painter->prepare($this->surface->geometry());
+        }
+
+        return $painter->surface() === $this->surface || $painter->prepareOn($this->surface);
+    }
+
     private function painter(): ?RoutedPainter
     {
         if (is_null($this->painter)) {
-            $this->painter = Painting::painter($this->name, PaintingRoute::INLINE);
+            // AppKit and its painter want the main thread; pixels are painted off it.
+            $this->painter = Painting::painter($this->name, $this->surface instanceof PixelSurface ? PaintingRoute::THREAD : PaintingRoute::INLINE);
         }
 
         // The sheet that paints is the one that hears of it: a painter stays when its view goes, and the
@@ -134,6 +151,8 @@ final class Sheet
 
         if (! $frame->ok) {
             $this->isWhole = true;
+        } elseif ($isCurrent && $this->surface instanceof PixelSurface && ! is_null($this->painter)) {
+            $this->surface->present($this->painter);
         }
 
         if (! $frame->ok && ! is_null($frame->error)) {
