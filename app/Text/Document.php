@@ -1,0 +1,471 @@
+<?php
+
+namespace App\Text;
+
+use Countable;
+use InvalidArgumentException;
+use OutOfRangeException;
+
+/**
+ * A file as lines, with what is needed to write it back as it was: its encoding, its byte order
+ * mark and every line's own ending.
+ *
+ * Lines are counted from 0. There is always at least one, and the last is the only one without an
+ * ending, so a file that ends with a newline has an empty last line. A document holds plain data
+ * and can be handed over by a worker; a clone is a copy that later edits do not reach.
+ */
+class Document implements Countable
+{
+    /** @var array<string, int> How many lines end in each style, under the style's own ending. */
+    private array $styles = [];
+
+    /**
+     * @param  list<Line>  $lines
+     * @param  bool  $isBinary  Whether the file looked binary when it was read.
+     * @param  int|null  $firstDamagedLine  The first line whose bytes the encoding could not take
+     *                                      and give back, or null when there is none.
+     * @param  string|null  $source  The bytes of a damaged file, which its lines cannot give back.
+     */
+    private function __construct(
+        private array $lines,
+        public private(set) Encoding $encoding,
+        public private(set) bool $hasByteOrderMark,
+        public readonly bool $isBinary,
+        public readonly ?int $firstDamagedLine,
+        private readonly ?string $source,
+    ) {
+        foreach ($lines as $line) {
+            $this->countEnding($line, 1);
+        }
+    }
+
+    /**
+     * Read a file, in the given encoding or in the one its bytes show.
+     *
+     * @throws ReadFailed
+     */
+    public static function read(string $path, ?Encoding $encoding = null): self
+    {
+        clearstatcache(true, $path);
+
+        if (! file_exists($path)) {
+            throw ReadFailed::notFound($path);
+        }
+
+        // A pipe or a device is refused too: reading one may never end.
+        if (! is_file($path)) {
+            throw ReadFailed::notAFile($path);
+        }
+
+        $bytes = @file_get_contents($path);
+
+        if ($bytes === false) {
+            throw ReadFailed::notReadable($path);
+        }
+
+        return self::fromBytes($bytes, $encoding);
+    }
+
+    public static function fromBytes(string $bytes, ?Encoding $encoding = null): self
+    {
+        $encoding ??= EncodingDetection::detect($bytes);
+        $mark = $encoding->byteOrderMark();
+        $hasMark = $mark !== '' && str_starts_with($bytes, $mark);
+        $body = $hasMark ? substr($bytes, strlen($mark)) : $bytes;
+        $text = $encoding->decode($body);
+        $lines = self::split($text);
+        $damaged = $encoding->encode($text) === $body ? null : self::findDamage($lines, $body, $encoding);
+
+        return new self(
+            $lines,
+            $encoding,
+            $hasMark,
+            BinaryCheck::isBinary($bytes, $encoding),
+            $damaged,
+            is_null($damaged) ? null : $bytes,
+        );
+    }
+
+    /**
+     * A document of text that is not in a file, to be written in an encoding.
+     *
+     * @param  string  $text  In UTF-8, with its line endings.
+     */
+    public static function ofText(string $text, Encoding $encoding, bool $hasByteOrderMark): self
+    {
+        return new self(self::split($text), $encoding, $hasByteOrderMark, BinaryCheck::isBinary($text, $encoding), null, null);
+    }
+
+    public function count(): int
+    {
+        return count($this->lines);
+    }
+
+    /**
+     * All of the text in UTF-8, with the line endings.
+     */
+    public function text(): string
+    {
+        $text = '';
+
+        foreach ($this->lines as $line) {
+            $text .= $line->text.$line->ending->value;
+        }
+
+        return $text;
+    }
+
+    /**
+     * @return list<Line>
+     */
+    public function lines(): array
+    {
+        return $this->lines;
+    }
+
+    public function line(int $index): Line
+    {
+        return $this->lines[$index] ?? throw $this->noLine($index);
+    }
+
+    /**
+     * Whether edits are refused. That is so while the file holds bytes its encoding cannot give
+     * back; reading it again in an encoding that fits lifts it.
+     */
+    public function isReadOnly(): bool
+    {
+        return ! is_null($this->firstDamagedLine);
+    }
+
+    /**
+     * The style of the first ending, or null when there is no ending at all.
+     */
+    public function endingStyle(): ?LineEnding
+    {
+        $style = $this->lines[0]->ending->style();
+
+        return $style === LineEnding::NONE ? null : $style;
+    }
+
+    /**
+     * Whether endings of more than one style are in use.
+     */
+    public function isMixed(): bool
+    {
+        return count(array_filter($this->styles)) > 1;
+    }
+
+    /**
+     * Give a line another text. It keeps its ending.
+     */
+    public function replace(int $index, string $text): void
+    {
+        $this->splice($index, 1, [new Line($text, $this->line($index)->ending)]);
+    }
+
+    /**
+     * Put a new line before the one at an index, or after the last when the index is the count.
+     */
+    public function insert(int $index, string $text): void
+    {
+        if ($index === count($this->lines)) {
+            $last = $this->line($index - 1);
+            $this->splice($index - 1, 1, [new Line($last->text, $this->newEnding()), new Line($text)]);
+
+            return;
+        }
+
+        $this->splice($index, 0, [new Line($text, $this->newEnding())]);
+    }
+
+    /**
+     * Take a line out with its ending. When it was the last, the line above it becomes the last and
+     * loses its own ending. Deleting the only line leaves an empty file.
+     */
+    public function delete(int $index): void
+    {
+        $this->line($index);
+
+        match (true) {
+            count($this->lines) === 1 => $this->splice(0, 1, [new Line('')]),
+            $index === count($this->lines) - 1 => $this->splice($index - 1, 2, [new Line($this->lines[$index - 1]->text)]),
+            default => $this->splice($index, 1, []),
+        };
+    }
+
+    /**
+     * Put other lines in the place of a stretch of lines, with the endings they carry. Every line
+     * but the last of the document must have an ending afterwards, and the last must have none.
+     *
+     * Every edit goes through here. An ending in or beside the stretch may change, as `settled()`
+     * says, so that the document is read back from its bytes as the same lines.
+     *
+     * @param  list<Line>  $lines
+     */
+    public function splice(int $from, int $count, array $lines): void
+    {
+        $this->refuseEditWhenReadOnly();
+
+        $total = count($this->lines);
+        $end = $from + $count;
+
+        if ($from < 0 || $count < 0 || $end > $total) {
+            throw $this->noLine($from < 0 ? $from : $end - 1);
+        }
+
+        foreach ($lines as $line) {
+            $this->refuseUnlessOneLine($line->text);
+        }
+
+        $last = $lines === [] ? ($this->lines[$from - 1] ?? null) : $lines[array_key_last($lines)];
+        $withoutEnding = count(array_filter($lines, fn (Line $line) => $line->ending === LineEnding::NONE));
+        $followsTheLast = $count === 0 && $from === $total && $lines !== [];
+        $fits = $end < $total
+            ? $withoutEnding === 0
+            : ! $followsTheLast && $last?->ending === LineEnding::NONE && $withoutEnding <= 1;
+
+        if (! $fits) {
+            throw new InvalidArgumentException('Every line but the last has an ending, and the last has none.');
+        }
+
+        [$from, $count, $lines] = $this->settled($from, $count, $lines);
+
+        foreach (array_slice($this->lines, $from, $count) as $line) {
+            $this->countEnding($line, -1);
+        }
+
+        foreach ($lines as $line) {
+            $this->countEnding($line, 1);
+        }
+
+        array_splice($this->lines, $from, $count, $lines);
+    }
+
+    /**
+     * What putting lines in the place of a stretch really comes to. A CR directly above an empty
+     * line that ends in LF or CR LF would be read back together with that ending, as one. One of
+     * the two then changes to the style new lines get here: the lower when that is CR, else the
+     * upper. That can put another line in the same place, above or below, so it goes on from there.
+     *
+     * @param  list<Line>  $lines
+     * @return array{int, int, list<Line>} The stretch, longer when lines beside it change, and what
+     *                                     goes in its place. A line that stays as it is stays the
+     *                                     same object.
+     */
+    public function settled(int $from, int $count, array $lines): array
+    {
+        $style = $this->newEnding();
+        $end = $from + $count;
+
+        if ($style === LineEnding::MACINTOSH) {
+            $above = $this->lines[$from - 1] ?? null;
+
+            foreach ($lines as $index => $line) {
+                if ($this->runTogether($above, $line)) {
+                    $lines[$index] = new Line('', $style);
+                }
+
+                $above = $lines[$index];
+            }
+
+            while ($this->runTogether($above, $this->lines[$end] ?? null)) {
+                $lines[] = $above = new Line('', $style);
+                $end++;
+            }
+
+            return [$from, $end - $from, $lines];
+        }
+
+        $below = $this->lines[$end] ?? null;
+
+        for ($index = count($lines) - 1; $index >= 0; $index--) {
+            if ($this->runTogether($lines[$index], $below)) {
+                $lines[$index] = new Line($lines[$index]->text, $style);
+            }
+
+            $below = $lines[$index];
+        }
+
+        $changed = [];
+
+        while ($this->runTogether($this->lines[$from - 1] ?? null, $below)) {
+            $changed[] = $below = new Line($this->lines[$from - 1]->text, $style);
+            $from--;
+        }
+
+        return [$from, $end - $from, [...array_reverse($changed), ...$lines]];
+    }
+
+    /**
+     * Whether the endings of two lines, one directly above the other, would be read as one.
+     */
+    private function runTogether(?Line $above, ?Line $below): bool
+    {
+        return $above?->ending === LineEnding::MACINTOSH
+            && $below?->text === ''
+            && ($below->ending === LineEnding::UNIX || $below->ending === LineEnding::WINDOWS);
+    }
+
+    /**
+     * The ending a new line gets.
+     */
+    private function newEnding(): LineEnding
+    {
+        return $this->endingStyle() ?? LineEnding::UNIX;
+    }
+
+    /**
+     * Write the document in another encoding from now on. A byte order mark belongs to the encoding
+     * it was read with: a new encoding has one only where a file cannot do without, in UTF-16.
+     */
+    public function useEncoding(Encoding $encoding): void
+    {
+        $this->refuseEditWhenReadOnly();
+
+        $this->hasByteOrderMark = $this->hasMarkIn($encoding);
+        $this->encoding = $encoding;
+    }
+
+    /**
+     * Write the document as another file is written: in its encoding, and with a byte order mark when that
+     * has one. It is for a text that has no file yet, and so no encoding of its own.
+     */
+    public function writeLike(self $other): void
+    {
+        $this->refuseEditWhenReadOnly();
+
+        [$this->encoding, $this->hasByteOrderMark] = [$other->encoding, $other->hasByteOrderMark];
+    }
+
+    /**
+     * The document as the bytes of a file.
+     *
+     * @param  Encoding|null  $encoding  An encoding to write it in instead of its own, which it keeps.
+     *
+     * @throws UnwritableText when the encoding cannot hold every character
+     */
+    public function toBytes(?Encoding $encoding = null): string
+    {
+        $encoding ??= $this->encoding;
+
+        if (! is_null($this->source)) {
+            return $encoding === $this->encoding
+                ? $this->source
+                : throw ReadOnlyDocument::damagedAt($this->firstDamagedLine, $this->encoding);
+        }
+
+        $text = $this->text();
+
+        if (! $encoding->holds($text)) {
+            throw new UnwritableText($encoding, $this->unwritableCharacters($encoding));
+        }
+
+        return ($this->hasMarkIn($encoding) ? $encoding->byteOrderMark() : '').$encoding->encode($text);
+    }
+
+    private function hasMarkIn(Encoding $encoding): bool
+    {
+        return $encoding === $this->encoding ? $this->hasByteOrderMark : $encoding->isUtf16();
+    }
+
+    /**
+     * Every character an encoding cannot hold, each once, in the order they are met.
+     *
+     * @return list<UnwritableCharacter>
+     */
+    private function unwritableCharacters(Encoding $encoding): array
+    {
+        $found = [];
+
+        foreach ($this->lines as $index => $line) {
+            if ($encoding->holds($line->text)) {
+                continue;
+            }
+
+            $position = 0;
+
+            foreach (mb_str_split($line->text, 1, 'UTF-8') as $character) {
+                if (! isset($found[$character]) && ! $encoding->holds($character)) {
+                    $found[$character] = new UnwritableCharacter($character, $index, $position);
+                }
+
+                $position += strlen($character);
+            }
+        }
+
+        return array_values($found);
+    }
+
+    /**
+     * UTF-8 text as lines, each with the ending found after it. The last has none, so text that
+     * ends with an ending gives an empty last line.
+     *
+     * @return list<Line>
+     */
+    public static function split(string $text): array
+    {
+        $parts = preg_split('/(\r?\r\n|\n|\r)/', $text, flags: PREG_SPLIT_DELIM_CAPTURE);
+        $lines = [];
+
+        for ($part = 0; $part < count($parts); $part += 2) {
+            $lines[] = new Line($parts[$part], LineEnding::from($parts[$part + 1] ?? ''));
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The first line that does not give back the bytes it was read from.
+     *
+     * @param  list<Line>  $lines
+     */
+    private static function findDamage(array $lines, string $body, Encoding $encoding): int
+    {
+        $at = 0;
+
+        foreach ($lines as $index => $line) {
+            $bytes = $encoding->encode($line->text.$line->ending->value);
+
+            if (substr($body, $at, strlen($bytes)) !== $bytes) {
+                return $index;
+            }
+
+            $at += strlen($bytes);
+        }
+
+        return count($lines) - 1;
+    }
+
+    private function countEnding(Line $line, int $change): void
+    {
+        if ($line->ending === LineEnding::NONE) {
+            return;
+        }
+
+        $style = $line->ending->style()->value;
+        $this->styles[$style] = ($this->styles[$style] ?? 0) + $change;
+    }
+
+    private function refuseEditWhenReadOnly(): void
+    {
+        if (! is_null($this->firstDamagedLine)) {
+            throw ReadOnlyDocument::damagedAt($this->firstDamagedLine, $this->encoding);
+        }
+    }
+
+    private function refuseUnlessOneLine(string $text): void
+    {
+        if (strpbrk($text, "\r\n") !== false) {
+            throw new InvalidArgumentException('The text of a line cannot hold a line ending.');
+        }
+
+        if (! mb_check_encoding($text, 'UTF-8')) {
+            throw new InvalidArgumentException('The text of a line must be UTF-8.');
+        }
+    }
+
+    private function noLine(int $index): OutOfRangeException
+    {
+        return new OutOfRangeException("There is no line {$index} in a document of ".count($this->lines).' lines.');
+    }
+}

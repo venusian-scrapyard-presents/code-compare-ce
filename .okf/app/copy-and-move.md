@@ -1,0 +1,123 @@
+---
+type: Module
+title: Copy and move to the other side
+description: Copy to Left and Right, Move to Left and Right in the folder view — the plan the user agrees to, how one file is written so that it is never partial, the run on the worker pool, and how the rows are made true again.
+tags: [codecompare, folder-view, copy, move, files, workers]
+status: draft
+generated: { by: claude/opus-5.6, at: 2026-12-26T00:00:00Z }
+sources:
+  - id: engine
+    resource: ../../app/Folders/Transfers
+    title: App\Folders\Transfers
+  - id: service
+    resource: ../../app/Workspace/Transfers.php
+    title: Transfers, with TransferCounter, TransferRun and TransferredRows beside it
+  - id: dialog
+    resource: ../../resources/components/transfer-files.sharp.php
+    title: The dialog's view
+  - id: tests
+    resource: ../../tests/Unit/Folders/Transfers
+    title: Unit tests of the engine; also TransfersTest, TransferCommandsTest, KeptViewTest and tests/Feature/TransferFilesTest.php
+---
+
+# The way through
+
+1. `folders.copy-left`, `copy-right`, `move-left` and `move-right` call `Transfers::ask($tab, $action, $to)`.[^service]
+2. A `TransferCounter` has the folders concerned read again on both sides, and then makes a `Plan` while the loop turns.
+3. `TransferQuestion` shows the plan. `App\Window\WindowTransferQuestion` is the one with a window. The button that starts is enabled once the plan is finished.[^dialog]
+4. The plan that was shown is the plan that is carried out, by a `Run`: one gig for each item, four at a time.[^engine]
+5. The strip shows the run as it shows a content comparison. Both are a `ShownRun`.
+6. At the end `TransferredRows` has the folders read once more and puts the selection and the open folders back.
+
+| Class in `App\Folders\Transfers` | For |
+|---|---|
+| `Action` | Copy or move |
+| `Plan`, `Item` | What a selection comes to: every file, link and folder, where it goes, what it replaces |
+| `Task`, `Outcome` | One item as a worker is handed it, and what became of it |
+| `Transfer` | Carries out one task |
+| `SystemCopy` | The system's `cp`, which keeps times, permissions and extended attributes |
+| `Place` | A path beneath a base folder, which cannot lead out of it |
+| `Disk`, `TransferFailed` | Calls that say why they failed, in the system's words |
+| `Undisturbed` | Holds back a signal to stop until an item is finished |
+| `FolderRemoval` | Removes folders that a move has emptied |
+| `Run`, `Summary` | The run and its result line. Where it stands is a `Folders\Runs\Stage` |
+
+# What the three runs share
+
+Comparing contents, copying or moving, and deleting are each a run on the worker pool, and what they have in common is written once, under `App\Folders\Runs`.
+
+| Class | Holds |
+|---|---|
+| `Runs\BatchedRun` | Who listens, the rows that changed since they were last told, when the run began and ended, the loop's stop, and the telling in batches. The end is told once. `Contents\Run` is one of these |
+| `Runs\ItemRun` | A run through the items of a plan, one task for each: the stage, what is under way, the outcomes, how many are done and failed, starting, stopping, and handing items to workers. `Transfers\Run` and `Deletion\Run` are these |
+| `Runs\Stage` | Not started, working, stopping, clearing, over |
+
+The same holds one layer up, in `App\Workspace`. `TabRuns` keeps the runs of one kind that the open tabs have under way, tells who listens of their progress, stops a run whose tab is closed or shows something else, and hears of the end; `ContentCompare`, `Transfers` and `Deletions` are these, and say how a run is asked for, started and followed up. `ShownRun` is the run as the strip shows it, with `ContentRun`, `TransferRun` and `DeletionRun` saying only their own wording. The three questions are asked through one `Window\WindowDialog`.
+
+A run says only what is its own: what a worker is given for an item, the gig, what an item that broke off is told as, when an item has to wait, and what happens when nothing is left. A move takes away the folders it emptied before it is over, and a deletion into the trash is done on the loop, some items a turn.
+
+# How one file is written
+
+1. Every folder between each base folder and the file must be a real folder. None may be a link.
+2. Missing folders are made on the other side.
+3. The target must be what the plan said: nothing, or a file with that size and time.
+4. The source is copied to `.codecompare-` and 16 hexadecimal digits in the target's folder, and sent to the disk.
+5. The copy is compared with the source byte for byte. The source must still have the size, times and identity it had before.
+6. The target is checked again, and the temporary file is renamed over it.
+7. For a move the target is compared with the source once more. Only then is the source removed.
+
+Whatever fails, the temporary file is removed and the item is reported with the reason. The others go on.
+
+# What a kill leaves
+
+| What happens | What is left |
+|---|---|
+| Stop, or the tab closes | Each worker finishes its item. Nothing more is begun |
+| The app quits, or Control-C | The same: the workers hold the signal back until their item is finished. A very large file holds up the end of the app |
+| A worker is killed | The old file. The app knows the name of the temporary file and removes it |
+| The app is killed | The workers finish their items, and then end |
+| The app and its workers are killed together, or the computer goes off | The old file, and a temporary file that nobody removes. The folder view shows it as a file on one side |
+
+# Decisions
+
+| Decision | Reason |
+|---|---|
+| A direction applies when a row is selected on the other side and has an entry there. The context menu has only the directions that apply | "The one that applies" |
+| The folders are read again before the numbers are shown | A file edited since the tab opened would be replaced without a word |
+| A target that is not what the plan showed is not replaced, and is reported | The user agreed to replace what they were shown |
+| An item is a file, a link or a folder. Folders that exist on both sides count too | The result line then agrees with the counts in the dialog |
+| "Newer" is what the rows show as newer, with the comparison's time tolerance, also when times are not compared | The warning and the red names then agree |
+| Hidden items are what a display or name filter hides beneath a selected folder. A file whose name is filtered out on its own side only counts as hidden | As Compare Contents does |
+| A pair written in two ways, such as `Readme` and `README`, keeps the name the target has | One file must not become two, or disappear on a disk that ignores case |
+| Files paired without their extension do not replace each other | `a.txt` is not `a.md` |
+| A folder that a move has emptied is removed even when only the files in it were selected. One that was empty before and was not selected stays | "Folders emptied by a move are removed" |
+| Emptied folders are also removed after Stop | The files in them were moved |
+| A file marked read-only is replaced; one locked in Finder is not | Git marks its objects read-only. The system refuses for a lock, and that is reported |
+| A lock on the source is not copied | A locked temporary file could not be renamed |
+| A new folder has the permissions of the one it stands for, and its owner can always write in it. Its time, tags and other attributes are not copied | It has to be filled. A folder's time is never compared |
+| Two items whose targets differ only in letter case or Unicode form are never under way together, and the second does not replace the first | The other disk may take them for one file |
+| A link that the comparison follows is copied as a link | Nothing is read or written through a link |
+| Two base folders that are the same, or inside each other, are refused with a notice. They are told apart by what the disk says, not by their paths | A move could remove the only copy |
+| A copied file shows as compared, with `=` | Its copy was checked byte for byte. It also clears an earlier difference between files of the same size and time |
+| Compare Contents, Swap Sides and choosing another folder wait while files are copied | They would read files that are being written, or drop the run |
+| Copy and move wait while contents are compared | One operation at a time |
+| Return copies. On a move it presses Cancel | A move takes files away |
+
+# What was seen
+
+In driven runs of the app on the development Mac on 2026-12-26, on folders made for it:
+
+- 10 items copied to the right became *same*, with an extended attribute kept and a warning for the one newer file.
+- Stop while 400 files of 3 MB were being moved: 107 were moved, 293 were not, none was partial, and no temporary file was left.
+- A worker killed while it copied 400 MB: that file was the old one, the other 11 were new, and no temporary file was left.
+- The app killed, and in another run quit after its question, while it replaced 12 files of 400 MB: each file was the old or the new one, and no temporary file was left.
+- 5,000 read-only files of 400 bytes in 258 folders moved in 5.9 seconds. Another process looked at them 1,230 times meanwhile, and never found one on neither side.
+
+# What it waits on
+
+- **Escape in the dialog of a move.** A Topside button is either the one Return presses or the one Escape presses. Cancel is the first here, so Escape does nothing. It needs a button that can be both.
+- **Quitting during a run.** The files are finished, but a worker may then log a broken pipe, as in [Compare Contents](compare-contents.md): the framework's pool closes its pipes before the worker has answered.
+
+[^engine]: App\Folders\Transfers
+[^service]: Transfers, with TransferCounter, TransferRun and TransferredRows beside it
+[^dialog]: The dialog's view

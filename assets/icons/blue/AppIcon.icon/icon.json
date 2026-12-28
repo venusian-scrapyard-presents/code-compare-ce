@@ -1,0 +1,44 @@
+{
+  "color-space-for-untagged-svg-colors": "srgb",
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "40-lines.svg",
+          "name": "40-lines"
+        },
+        {
+          "image-name": "30-right.svg",
+          "name": "30-right"
+        },
+        {
+          "image-name": "25-shade.svg",
+          "name": "25-shade"
+        },
+        {
+          "image-name": "20-left.svg",
+          "name": "20-left"
+        },
+        {
+          "image-name": "10-halo.svg",
+          "name": "10-halo"
+        },
+        {
+          "image-name": "background.svg",
+          "name": "background"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
