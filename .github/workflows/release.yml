@@ -1,0 +1,93 @@
+name: release
+
+# A tag builds the app for every system it is released for, from one source: bin/recipe puts the packages and the
+# engines of a build in place, and venusian/build makes the app.
+#
+#   macOS       arm64          AppKit, Rasterizer
+#   Linux GPU   arm64, x86_64  GTK, Vulkan    and    Qt, Vulkan
+#   Linux CPU   arm64, x86_64  GTK, Blend2D   and    Qt, Blend2D
+#
+# macOS is built on the project's own Mac, which the repository variable RUNNER_MACOS_15 names, and nowhere else.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PHP_SERIES: '8.6'
+
+jobs:
+  macos:
+    name: macOS arm64
+    if: vars.RUNNER_MACOS_15 != ''
+    runs-on: ${{ vars.RUNNER_MACOS_15 }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/build.sh macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux ${{ matrix.toolkit }} ${{ matrix.painter }} ${{ matrix.cpu.name }}
+    runs-on: ${{ matrix.cpu.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        toolkit: [gtk, qt]
+        painter: [gpu, cpu]
+        cpu:
+          - { name: x86_64, runner: ubuntu-24.04 }
+          - { name: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_SERIES }}
+          extensions: curl, dom, intl, mbstring, parallel, pdo_sqlite, phar, zip
+          ini-values: phar.readonly=0
+          coverage: none
+          tools: composer
+        env:
+          phpts: ts
+      - run: bash .github/scripts/build.sh linux-${{ matrix.toolkit }}-${{ matrix.painter }}
+      # One package serves both releases, so it has to install and start on both.
+      - run: bash .github/scripts/installs.sh ubuntu:24.04 ubuntu:26.04
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.toolkit }}-${{ matrix.painter }}-${{ matrix.cpu.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: [macos, linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: All nine are there
+        run: |
+          ls -l dist
+          test "$(find dist -type f | wc -l)" -eq 9
+      - name: Publish them with the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes

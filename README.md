@@ -35,14 +35,16 @@ One source makes every build. What differs between them is a recipe: the package
 | Recipe | Toolkit | Painter |
 |---|---|---|
 | `macos` | AppKit | Rasterizer |
-| `linux-gpu` | GTK 4 | Vulkan |
-| `linux-cpu` | GTK 4 | Blend2D |
+| `linux-gtk-gpu` | GTK 4 | Vulkan |
+| `linux-gtk-cpu` | GTK 4 | Blend2D |
+| `linux-qt-gpu` | Qt 6 | Vulkan |
+| `linux-qt-cpu` | Qt 6 | Blend2D |
 
 ```bash
-php bin/recipe              # the recipes, and the one in use
-php bin/recipe linux-cpu    # use one
+php bin/recipe                  # the recipes, and the one in use
+php bin/recipe linux-gtk-cpu    # use one
 composer update
-venusian build              # the app, packaged
+venusian build                  # the app, packaged
 ```
 
 The app's shaders, for the Vulkan painter, are in `resources/shaders` with what they compile to beside them: run `php bin/shaders` after changing one. See [Releasing](.okf/playbooks/releasing.md).

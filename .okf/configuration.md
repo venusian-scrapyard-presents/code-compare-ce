@@ -51,8 +51,9 @@ Each package merges its own config at boot, so the app keeps only the files it c
 | [`main.presentation.php`](../config/main.presentation.php) | `mode` (`toolkit`) and the starting resolution. |
 | [`main.php`](../config/main.php) | The window's title, the app's version, whether the database is used, and `runtime_memory_limit` (`RUNTIME_MEMORY_LIMIT`, 2G unless set), which `App\Providers\AppShellServiceProvider` gives PHP as its providers register, before anything of the app is made. |
 | [`fonts.php`](../config/fonts.php) | The system font folder as a font path, and `code`, the fixed-pitch font compared text is set in (Menlo on macOS, DejaVu Sans Mono on Linux), named by file because no font finder is installed. |
-| [`toolkits/`](../config/toolkits) | How the app looks on each toolkit: its colors, text sizes, icons and toolbar, and whether the compare views are painted on the canvas itself (AppKit) or as pixels on a thread (GTK). |
+| [`toolkits/`](../config/toolkits) | How the app looks on each toolkit: its colors, text sizes, icons and toolbar, and whether the compare views are painted on the canvas itself (AppKit) or as pixels on a thread (GTK, Qt). |
 | [`ui-toolkits.libraries.gtk.php`](../config/ui-toolkits.libraries.gtk.php) | The stylesheet, [`resources/css/gtk.css`](../resources/css/gtk.css), that gives GTK's tabs and fields the shape they have on macOS. |
+| [`ui-toolkits.libraries.qt.php`](../config/ui-toolkits.libraries.qt.php) | The same for Qt: [`resources/css/qt.css`](../resources/css/qt.css). |
 | [`shortcuts.php`](../config/shortcuts.php) | The shortcuts that commands have off a Mac in place of their own, where Command and Control are one key and the desktop has some for itself. |
 | [`painting.php`](../config/painting.php) | The app's shader set, [`App\Drawing\Shaders`](../app/Drawing/Shaders.php), for a painter that takes shaders. |
 
