@@ -9,11 +9,20 @@ class EncodingDetection
 {
     public static function detect(string $bytes): Encoding
     {
-        return self::fromMark($bytes)
-            ?? (strlen($bytes) < 4 ? Encoding::UTF_8 : null)
-            ?? self::fromZeros(substr($bytes, 0, 65_536))
-            ?? self::fromXmlDeclaration(substr($bytes, 0, 1_024))
-            ?? (self::isAscii($bytes) || self::isUtf8($bytes) ? Encoding::UTF_8 : Encoding::WINDOWS_1252);
+        return self::ofBlocks($bytes, [$bytes]);
+    }
+
+    /**
+     * @param  string  $start  The first 64 KB, or all there is.
+     * @param  iterable<string>  $blocks  All of the bytes, which are gone over only when their start does not tell.
+     */
+    public static function ofBlocks(string $start, iterable $blocks): Encoding
+    {
+        return self::fromMark($start)
+            ?? (strlen($start) < 4 ? Encoding::UTF_8 : null)
+            ?? self::fromZeros(substr($start, 0, 65_536))
+            ?? self::fromXmlDeclaration(substr($start, 0, 1_024))
+            ?? (self::isUtf8($blocks) ? Encoding::UTF_8 : Encoding::WINDOWS_1252);
     }
 
     private static function fromMark(string $bytes): ?Encoding
@@ -60,28 +69,35 @@ class EncodingDetection
         return $encoding?->isUtf16() ? null : $encoding;
     }
 
-    private static function isAscii(string $bytes): bool
-    {
-        return mb_check_encoding($bytes, 'ASCII');
-    }
-
     /**
-     * Whether the bytes are UTF-8 with at least one sequence of several bytes. The old forms of five
-     * and six bytes pass, and a sequence cut off by the end of the file is not looked at.
+     * Whether the bytes are ASCII, or UTF-8 with at least one sequence of several bytes. The old forms of five and
+     * six bytes pass, and a sequence cut off by the end of the file is not looked at.
+     *
+     * @param  iterable<string>  $blocks
      */
-    private static function isUtf8(string $bytes): bool
+    private static function isUtf8(iterable $blocks): bool
     {
-        if (mb_check_encoding($bytes, 'UTF-8')) {
-            return ! self::isAscii($bytes);
-        }
-
         $cutOff = '/(?:[\xC0-\xFD]|[\xE0-\xFD][\x80-\xBF]|[\xF0-\xFD][\x80-\xBF]{2}|[\xF8-\xFD][\x80-\xBF]{3}|[\xFC\xFD][\x80-\xBF]{4})\z/';
+        $hasSequences = false;
+        $rest = '';
 
-        if (preg_match($cutOff, substr($bytes, -6), $found)) {
-            $bytes = substr($bytes, 0, -strlen($found[0]));
+        foreach ($blocks as $block) {
+            $block = $rest.$block;
+            $rest = preg_match($cutOff, substr($block, -6), $found) === 1 ? $found[0] : '';
+            $block = $rest === '' ? $block : substr($block, 0, -strlen($rest));
+
+            if (mb_check_encoding($block, 'ASCII')) {
+                continue;
+            }
+
+            if (! mb_check_encoding($block, 'UTF-8') && ! self::isSequences($block)) {
+                return false;
+            }
+
+            $hasSequences = true;
         }
 
-        return ! self::isAscii($bytes) && self::isSequences($bytes);
+        return $hasSequences || $rest === '';
     }
 
     /**

@@ -82,6 +82,45 @@ class FolderBrowser
     }
 
     /**
+     * Compare the item that waits for another with a row on a side, in a tab of their own. Only two files go
+     * together, or two folders.
+     */
+    public function compareNext(Row $row, Side $side): void
+    {
+        $comparison = $this->comparison();
+        [$first, $firstSide] = $comparison->comparesNext;
+        $paths = [$comparison->tree->path($first, $firstSide), $comparison->tree->path($row, $side)];
+
+        if (is_null($paths[1]) || $first->isFolder() !== $row->isFolder() || $paths[0] === $paths[1]) {
+            $comparison->notify(match (true) {
+                is_null($paths[1]) => 'There is nothing on that side to compare with.',
+                $paths[0] === $paths[1] => 'This is the same item. Click another one, or press Escape.',
+                default => 'A file and a folder cannot be compared. Click '.($first->isFolder() ? 'a folder' : 'a file').', or press Escape.',
+            });
+            $this->workspace->touch($this->tab);
+
+            return;
+        }
+
+        $comparison->comparesNext = null;
+        $comparison->notify(null);
+        $this->workspace->touch($this->tab);
+        $this->workspace->start($row->isFolder() ? Session::folders(...$paths) : $this->workspace->textSession(...$paths));
+    }
+
+    /**
+     * Wait no more for a second item to compare with.
+     */
+    public function leaveComparing(): void
+    {
+        if (! is_null($this->comparison()->comparesNext)) {
+            $this->comparison()->comparesNext = null;
+            $this->comparison()->notify(null);
+            $this->workspace->touch($this->tab);
+        }
+    }
+
+    /**
      * Click where there is no row.
      */
     public function clickNothing(): void

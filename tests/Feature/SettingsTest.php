@@ -85,19 +85,21 @@ it('gives the settings a bar whose Close closes that window, and with no command
     $this->app['signals']->dispatch(new MenuItemClicked('settings', 'standard.close-window'));
 });
 
-it('starts light, and in what was chosen before', function () {
-    expect($this->app['config']['ui-toolkits.window.appearance'])->toBe('light')
-        ->and(($this->window)())->toBe('#FFFFFF');
-
-    $this->app->make(AppSettings::class)->rememberAppearance(AppearanceChoice::DARK);
-    $this->app->make(WindowLook::class)->connect();
-
+it('starts dark on a first launch, and after that in what was chosen before', function () {
     expect($this->app['config']['ui-toolkits.window.appearance'])->toBe('dark')
         ->and(($this->window)())->toBe('#1E1E1E')
         ->and(($this->painted)())->toBe(0xFF1E1E1E);
+
+    $this->app->make(AppSettings::class)->rememberAppearance(AppearanceChoice::LIGHT);
+    $this->app->make(WindowLook::class)->connect();
+
+    expect($this->app['config']['ui-toolkits.window.appearance'])->toBe('light')
+        ->and(($this->window)())->toBe('#FFFFFF')
+        ->and(($this->painted)())->toBe(0xFFFFFFFF);
 });
 
 it('takes the colours for what the main window is drawn as, whatever made it so', function () {
+    $this->app['signals']->dispatch(new WindowAppearanceChanged('main', Appearance::LIGHT));
     $this->app['signals']->dispatch(new WindowAppearanceChanged('main', Appearance::DARK));
     expect($this->app['config']['colors'])->toBe($this->app->make(ColorSets::class)->for(Appearance::DARK))
         ->and(($this->painted)())->toBe(0xFF1E1E1E);
@@ -115,7 +117,7 @@ it('shows the choice that holds, and stores another as it is chosen', function (
     $view = new $class;
 
     expect($view->choices())->toBe(['Light', 'Dark', 'System (auto)'])
-        ->and($view->place())->toBe(0);
+        ->and($view->place())->toBe(1);
 
     $view->choose(2);
 

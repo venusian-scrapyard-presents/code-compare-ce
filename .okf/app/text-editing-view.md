@@ -19,8 +19,8 @@ sources:
     resource: ../../resources/components/text-view.sharp.php
     title: The TextView component
   - id: tests
-    resource: ../../tests/Unit/Workspace
-    title: Unit tests; also in tests/Unit/Commands, tests/Unit/Drawing/EditedSceneTest.php and tests/Feature/TextComparisonTest.php
+    resource: ../../tests/Feature/Workspace
+    title: Without a window; also in tests/Feature/Commands, tests/Unit/Drawing/EditedSceneTest.php and tests/Feature/TextComparisonTest.php
   - id: runs
     resource: the app on AppKit, driven from inside its own process on 2026-12-26
     title: Runs of the app
@@ -37,8 +37,9 @@ sources:
 | `Workspace\FileWatch` | A resource on the loop that wakes it when another program changes a file of the active tab's text comparison, while the window stays where it is. It uses the framework's `FileChange` wake through `Loop::resource()`, where `Loop::supports()` says the loop can wait for files; elsewhere it joins nothing. A file that woke the loop is let go of once and watched anew, since a program that saves by putting a new file in place leaves the watch on the old one |
 | `Workspace\SavedRows` | Has the folder comparison look again at a file that was saved |
 | `Workspace\Questions`, `Question`, `Clipboard` | What the workspace needs of the window. `Window\WindowQuestions` and `WindowClipboard` do it with the toolkit; a test gives its own |
-| `Workspace\Leaving` | What closing a tab, going home and quitting ask through: first about a [comparison of contents](compare-contents.md) under way, then about unsaved text |
-| `Window\WindowGuard` | Holds the window open while `Leaving` has something to ask, and calls `DiskCheck` when it gets the focus |
+| `Workspace\Leaving` | What closing a tab, going home and quitting ask through: first about a run under way, such as a [comparison of contents](compare-contents.md) or a [copy](copy-and-move.md), then about unsaved text. `quit()` also waits for the files that are being changed |
+| `Workspace\FilesInHand` | Lets the app end only when no worker has a file in hand |
+| `Window\WindowGuard` | Holds the window open while `Leaving` has something to ask or a file is being changed, has a signal to stop wait for such files, and calls `DiskCheck` when it gets the focus |
 | `Text\Viewing\CopyButtons`, `CopyMark`, `Viewpoint` | Which rows have a copy button and what it would do; what an undo comes back to |
 | `Commands\TextEditCommands`, `TextFileCommands`, `AppCommands` | The commands that change texts, those that save, reload and recompare, and Quit |
 
@@ -57,7 +58,7 @@ A paste asks for `TextWork::ALIGN_PASTE`. `TextReader` has a worker align its ro
 | File | Save File (Primary+S), Save File As… (Primary+Shift+S) |
 | Edit, in the place of the standard items | Undo and Redo with the name of the step (Primary+Z, Primary+Shift+Z), Cut, Copy, Paste (Primary+X, C, V) |
 | Edit | Delete, Delete Line, Delete to Start of Line (Primary+Backspace), Delete to End of Line (Ctrl+K), Delete Word, Delete to Start of Word (Alt+Backspace), Delete to End of Word (Alt+Delete); Insert Line Before (Ctrl+Shift+Enter) and After (Ctrl+Enter), Increase and Decrease Indent (Primary+], Primary+[); Copy to Right and Left (Primary+Alt+Right, Left), Copy to Other Side, Copy Line to Right and Left (Primary+Ctrl+Right, Left), Copy Line to Other Side |
-| Actions | Reload Files (Primary+R), Recompare Files (Primary+Shift+R) |
+| Actions | Reload Files (Primary+R), Recompare Files (Primary+Shift+R), Swap Sides |
 | The application menu | Quit (Primary+Q) |
 
 `Command` has two more parts for them. `replaces` names an item of the bar in `config/ui-toolkits.php` whose place the command takes. `caption` gives the title as it is now.[^commands]
@@ -75,12 +76,12 @@ Keys that only have Control or Option do not all reach the menu while the canvas
 | Nothing can be written there | The reason is shown and the save panel opens |
 | The backup of the file cannot be written | The same, and the file is not saved |
 | The encoding cannot hold the text | Save as UTF-8, Save as UTF-16, Cancel, with the characters |
-| Closing, home, quitting, reloading, another file on a side | For each unsaved side: Save, Cancel, Discard. Nothing is done until all are answered |
+| Closing, home, quitting, reloading, swapping the sides, another file on a side | For each unsaved side: Save, Cancel, Discard. Nothing is done until all are answered |
 | One file changed on disk | Reload, Not Now. With unsaved text on that side: Keep Mine, Reload, and what would be lost. Asked once for each change |
 | Both files changed on disk | Reload Both, Reload Left, Reload Right, Not Now; with unsaved text on a side, Keep Mine comes first |
 
 - A save under another name gives the tab's session the new path (`Workspace::savedAs()`). The texts and the history stay. The folder comparison's row is no longer the tab's then.
-- After a save the row's folder is read again. When both files there are the ones that are open, the row also gets what comparing the texts found, so that two files merged to the same bytes show as the same whatever their times.
+- After a save the row's folder is read again. When both files there are the ones that are open, the row also gets what comparing the texts found, so that two files merged to the same bytes show as the same whatever their times. A tab whose sides were swapped tells the row of each file on the side the row has it.
 - While something is being asked, no command of the menu bar runs.
 - Unsaved text is written down while it is edited, for the case that the app ends without asking: see [recovery](recovery.md).
 
@@ -126,7 +127,7 @@ A row with a file on one side opens with a new file on the other. Its path is wh
 | Characters selected over hidden rows cannot be typed over or cut. Copying them leaves the hidden rows out | They would change lines the user does not see |
 | A copy across says when rows that differ were hidden and left out | The user cannot see that they were left out |
 | Choosing an encoding reads that side from disk again. Unsaved text of the side is asked about first, *Keep Mine* or *Read Again*; the other side keeps its text | The bytes on disk are what the encoding is about |
-| The choice holds while the files are open, over a reload and a save, and is not remembered after that | The bytes show the right encoding of nearly every file, and a remembered wrong one would be hard to notice |
+| The choice holds while the files are open, over a reload, a save and a swap of the sides, and is not remembered after that | The bytes show the right encoding of nearly every file, and a remembered wrong one would be hard to notice |
 | The copy button of the selection is there when whole rows are selected or more than one row, whether or not anything in them differs. Pressed where the other side has the same already, it says so in a notice | A word selected in a line is not a choice of rows. One line is copied by a click in the gutter and one on the blue arrow, wherever the line is |
 | The button on the other side's gutter stays with its section | The selection is on one side |
 | A file that changed on disk is never read again without a question, and both are asked about at once | The text on screen does not change under the user. One question serves for both files |

@@ -37,6 +37,9 @@ class Selection
     /** @var array<int, true> Those of them that are not of the last group. */
     private array $kept = [];
 
+    /** @var array{VisibleRows, list<int>}|null What `rows()` answered last, and for which shown rows. */
+    private ?array $answered = null;
+
     /**
      * Put the caret somewhere, with nothing selected.
      */
@@ -52,7 +55,7 @@ class Selection
      */
     public function extendTo(int $row, int $offset): void
     {
-        [$this->row, $this->offset, $this->wantedX, $this->rows, $this->kept] = [$row, $offset, null, null, []];
+        [$this->row, $this->offset, $this->wantedX, $this->rows, $this->kept, $this->answered] = [$row, $offset, null, null, [], null];
     }
 
     /**
@@ -97,6 +100,7 @@ class Selection
             $this->selectRows($side, [$row]);
         } elseif (isset($this->rows[$row])) {
             unset($this->rows[$row]);
+            $this->answered = null;
             [$this->kept, $this->anchorRow, $this->row, $this->offset, $this->wantedX] = [$this->rows, $row, $row, 0, null];
         } else {
             $this->selectRows($side, [$row], isMore: true);
@@ -194,10 +198,14 @@ class Selection
         }
 
         if (! is_null($this->rows)) {
-            $rows = array_values(array_filter(array_keys($this->rows), $shown->has(...)));
-            sort($rows);
+            if (($this->answered[0] ?? null) !== $shown) {
+                $rows = array_keys($this->rows);
+                $rows = $shown->hasAll() ? $rows : array_values(array_filter($rows, $shown->has(...)));
+                sort($rows);
+                $this->answered = [$shown, $rows];
+            }
 
-            return $rows;
+            return $this->answered[1];
         }
 
         [[$from], [$to, $end]] = $this->ends();
@@ -221,6 +229,7 @@ class Selection
     private function group(array $rows): void
     {
         $this->rows = $this->kept + array_fill_keys($rows, true);
+        $this->answered = null;
         [$this->row, $this->offset, $this->wantedX] = [array_last($rows), 0, null];
     }
 }

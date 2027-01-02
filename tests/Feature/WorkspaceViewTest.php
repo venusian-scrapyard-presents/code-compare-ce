@@ -196,11 +196,11 @@ it('shows no list and no session on a first launch', function () {
         ->and(elementNamed($home, 'missing'))->toBeNull();
 });
 
-it('starts an empty comparison with the button', function () {
-    elementNamed(homeView($this->app, $this->workspace->active)->render(), 'folder-compare')->handlers()['click']();
+it('starts an empty comparison with its button', function (string $button, string $title) {
+    elementNamed(homeView($this->app, $this->workspace->active)->render(), $button)->handlers()['click']();
 
-    expect($this->workspace->active->title())->toBe('Folder Compare');
-});
+    expect($this->workspace->active->title())->toBe($title);
+})->with([['folder-compare', 'Folder Compare'], ['text-compare', 'Text Compare']]);
 
 /**
  * An app that starts after one that ended with unsaved text in some files.

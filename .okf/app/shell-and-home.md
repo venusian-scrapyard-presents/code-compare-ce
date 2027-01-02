@@ -20,7 +20,7 @@ sources:
     title: The commands on home
   - id: tests
     resource: ../../tests/Feature/WorkspaceViewTest.php
-    title: The views without a window; also HomeBrowserTest and HomeCommandsTest under tests/Unit
+    title: The views without a window; also HomeBrowserTest, HomeCommandsTest and HomeListTest under tests/Feature
   - id: runs
     resource: the app on AppKit, driven from inside its own process on 2026-12-26
     title: Runs of the app
@@ -44,7 +44,7 @@ What a tab shows:
 |---|---|
 | `HOME` | `<HomeView>` |
 | `FOLDERS` | `<FolderView>` |
-| `TEXT` | the two paths, in the last branch of the template. **The text view is mounted there** |
+| `TEXT` | `<TextView>` |
 
 The changed mark is `Tab::isChanged()`: the tab holds text that is not saved.
 
@@ -56,17 +56,17 @@ The changed mark is `Tab::isChanged()`: the tab holds text that is not saved.
 |---|---|
 | `shown()` | The session the summary tells about: the chosen one, else the last used |
 | `choose($key)` | Chooses a session, and opens the one that is chosen already |
-| `openShown()`, `forgetShown()`, `openEmpty()` | What the three commands run |
+| `openShown()`, `forgetShown()`, `openEmpty()`, `openEmptyText()` | What four of the commands run |
 | `drop($paths)` | Two folders or two files are compared, one folder goes left, anything else is refused with a line |
 | `retry($path)`, `cancel()` | Answer for a folder that is gone |
 
-The list comes from `Workspace::recent()`, which reads the database once for each change.
+The list comes from `Workspace::recent()`, which reads the database once for each change. It has folder and text comparisons, the last used first. A text comparison whose file is gone opens, and its pane says so.
 
 Above the drop zone home offers the unsaved text that an earlier run left behind, and says when some could not be read: see [recovery](recovery.md).
 
 | Command | Shortcut | Enabled |
 |---|---|---|
-| `home.folder-compare` | | On home |
+| `home.folder-compare`, `home.text-compare` | | On home. Each begins a comparison with nothing in it, whose folders or files are chosen there |
 | `home.open-session` | Return, as the default button *Open* | With a session, while no folder is asked about |
 | `home.next-session`, `home.previous-session` | Down, Up | The same |
 | `home.forget-session` | Backspace | The same |
@@ -83,7 +83,7 @@ Whether Open Session is enabled depends on the database, so `CommandServiceProvi
 
 | Decision | Reason |
 |---|---|
-| The folder question is a panel on home, with the path, Retry and Cancel | Topside has no dialog that holds a field yet |
+| The folder question is a panel on home, with the path, Retry and Cancel | It is asked where the session was chosen, and the list stays in reach |
 | Both folders are looked at before a session opens, and home stays until they are there | The question about a folder that is gone is asked on home. A folder that goes later is told of in its pane |
 | One file alone is refused | Files are compared two at a time. Only a folder goes to a side by itself |
 | The warning about one folder inside the other is the comparison's notice, and leaves with the next click | It needs no answer |

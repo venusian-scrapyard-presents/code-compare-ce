@@ -1,5 +1,7 @@
 <?php
 
+use App\Text\Alignment\Lines;
+use App\Text\ReadFailed;
 use App\Text\Alignment\AlignmentMode;
 use App\Text\Alignment\PatienceFallback;
 use App\Text\Settings;
@@ -104,4 +106,15 @@ it('aligns an empty side', function () {
     expect(Alignments::blocks([], [], $this->patience))->toBe([])
         ->and(Alignments::shape(Alignments::blocks(['a();', 'b();'], [], $this->patience)))->toBe(['left_only 2'])
         ->and(Alignments::shape(Alignments::blocks([], ['a();'], $this->patience)))->toBe(['right_only 1']);
+});
+
+it('stops with a reason when its lists would not fit in memory', function () {
+    $limit = ini_set('memory_limit', '1G');
+
+    try {
+        Lines::requireRoom(1_000);
+        expect(fn () => Lines::requireRoom(1_000_000_000))->toThrow(ReadFailed::class, 'more lines than there is memory');
+    } finally {
+        ini_set('memory_limit', $limit);
+    }
 });

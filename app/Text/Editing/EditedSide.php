@@ -34,9 +34,8 @@ class EditedSide
 
     public function __construct(
         public private(set) TextFile $file,
-        Document $document,
     ) {
-        $this->marks = new LineMarks($document->lines());
+        $this->marks = new LineMarks;
         $this->canBeWritten = self::isWritable($file);
     }
 
@@ -108,7 +107,7 @@ class EditedSide
         $this->savedRevision = $this->revision;
         $this->isGone = false;
         $this->canBeWritten = self::isWritable($file);
-        $this->marks->saved($document->lines());
+        $this->marks->saved($document->linesPutIn());
     }
 
     /**

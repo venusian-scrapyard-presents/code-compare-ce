@@ -33,7 +33,7 @@ In `App\Text\Alignment`:
 | `Aligner` | The one interface: `align(Input)` gives the blocks of an alignment as a generator |
 | `AlignmentMode` | `STANDARD`, `PATIENCE`, `MYERS`, `UNALIGNED`, and the aligner of each |
 | `Standard`, `Patience`, `Myers`, `Unaligned` | One class for each mode |
-| `Input`, `Lines` | The two files as an aligner sees them: for every line the number of its key text, its weight, whether it is important, its length |
+| `Input`, `Lines`, `KeyNumbers` | The two files as an aligner sees them: for every line the number of its key text, its weight, whether it is important, its length. They are worked out as far as an aligner has asked with `reach()`; `from()` begins anew with the lines that are left |
 | `Block`, `BlockKind` | A stretch of rows of one kind: pairs, left lines only, right lines only |
 | `Tuning` | Every number the alignment rules use, as readonly values with their defaults |
 | `FastPath` | The walk from the top that all modes but Myers start with |
@@ -49,6 +49,7 @@ In `App\Text`:
 | Class | For |
 |---|---|
 | `Settings` | Now also the alignment mode, the skew tolerance, closeness matching and never aligning differences |
+| `RowRuns` | The rows as runs: rows that go on from each other with the same result are one, however many |
 | `Comparison`, `Row`, `ComparisonResult`, `Side` | The rows of two documents, each with its line numbers and result; sections, the overall result, the strongest result of a range |
 | `Inline`, `Segment`, `Difference` | The differences inside one row, by character |
 
@@ -83,15 +84,18 @@ $segments = new Inline($settings)->segments(   // on demand, for one row
 - An aligner can be used without a comparison: `$mode->aligner()->align(Input::of($left, $right, $settings))`, or `Input::ofTexts()` for lists of line texts. The blocks, read in order, hold every line of each side exactly once and in its file's order.
 - Standard, patience and unaligned hand each block over as it is decided. Myers hands nothing over until its edit script is whole.
 - A row keeps the result itself. `$row->result->under($settings)` gives it as shown when unimportant differences are ignored, so the switch needs no new comparison. The alignment does not depend on that switch.
+- `runs()` gives the rows as runs. Whoever goes over all rows goes over these, and `rows()` makes an object for each of a stretch.
 - `replace($from, $count, $rows)` puts other rows in the place of a stretch, and `shift()` renumbers the lines of the rows below one. [Editing](text-editing.md) is built on these two.
-- `Comparison::fromBlocks($left, $right, $settings, $blocks)` makes a comparison from blocks an aligner found elsewhere, such as in a worker. `build()` goes through the same loop.
+- `Comparison::fromRuns($left, $right, $settings, $rows)` makes a comparison from the rows a worker found for the same two documents, and `grow()` adds rows below. `fromBlocks()` makes one from blocks, and compares the lines itself.
 - `document($side)`, `rowOf($side, $line)`, `lineFrom($side, $row)` and `sectionAt($row)` answer what editing and the view ask: a side's document, the row a line stands on, the first line at or below a row, and the run of differing rows around a row.
 - A segment has a stretch on each side, as byte positions in the line's text, an outcome (`SAME`, `UNIMPORTANT`, `IMPORTANT`) and the class of its characters on each side. A stretch with nothing opposite stands against an empty stretch at the place it would go in. The last segment stands for the two line endings.
 
 # How each mode works
 
+- **The lines both files begin with** are paired without a look at each, a block of 128 at a time, as every mode would.
 - **The walk from the top** pairs matching lines while both files are read in step. An unimportant line facing an important one waits and its side moves on; two unimportant lines are paired only if they match and nothing waits. When two important lines match while lines wait, the waiting lines are a closed region for the mode's own way of aligning. Two important lines that do not match end the walk, and so does an unimportant line with no counterpart when orphans are always important. Everything not yet paired then goes to the mode.
 - **Standard** takes a window of at most the skew tolerance on each side, finds the runs of matching lines in it, chooses anchors, fills between them with the gap filler, and starts the next window after the last anchor. A window without an anchor is filled whole. When one side has no lines left, the other side's come in blocks of up to 200.
+  Neither the walk nor the windows look back. After 400,000 lines a side (`Tuning::$linesAtATime`) the tables are let go of, and the rest is aligned as two files of its own, which gives the same rows.
 - **Patience** pairs the matching lines at both ends of a region, anchors on the lines that occur once on each side and match, keeps the longest sequence of them that rises on both sides, and does the same between each two anchors. A region without such a line goes to `PatienceFallback`.
 - **Myers** runs `ShortestEdit` over the numbers of all lines, with no walk first. Lines removed and added in one place make a changed block: pairs from the top, then orphans; with differences never aligned, the removed lines and then the added ones.
 - **Unaligned** is the walk, then Standard with a window of one line and closeness off. That pairs line for line from where the walk ended.
@@ -107,6 +111,16 @@ On the development Mac on 2026-12-26, PHP 8.4 without a JIT.[^tests]
 | 2,000 lines against 2,000 with nothing in common | 2.8 s | 2.7 s | 0.9 s | |
 | 20,000 lines against 20,000 with nothing in common | 28 s, 24 MB | | 97 s | |
 
+On 2027-01-01, two files that differ in one line of every 5,000, in the standard mode, in a worker:
+
+| Lines a side | Size a side | First rows | All rows | Memory | Answer |
+|---|---|---|---|---|---|
+| 500,000 | 26 MB | 0.3 s | 2.3 s | 158 MB | 0.3 MB |
+| 3,000,000 | 161 MB | 1.3 s | 11 s | 160 MB | 2 MB |
+| 10,000,000 | 539 MB | 4.5 s | 38 s | | |
+
+Two files of 500,000 lines that are all the same but for a hundred take 11 s. With 500,000 empty lines half was done after 45 s. Myers and patience look at all lines at once, so their memory grows with the files. When most of what a worker may have is used, `Lines::requireRoom()` throws `ReadFailed`, since running out would end the worker without a word. Patience also asks it before it makes its own lists. With the worker's 2 GB, two files of 3,000,000 lines that differ in one of every 5,000 are aligned by patience in 16 s and by Myers in 12 s. Of two files of 1,000,000 lines, patience takes 20 s when every second line differs, and Myers was not done after 55 s when one in 50 did.
+
 - Working out the per-line values of both files of 20,000 lines takes 0.04 s. A whole `Comparison::of()` of the second case takes 0.15 s.
 - With nothing in common, Standard fills one window of 2,000 by 2,000 lines after another: four million cells each, 2.8 s a window. Of that, 0.5 s is the table and the rest is closeness. A caller sees the rows of each window as it is done and can stop between windows.
 - With closeness off the same window takes 0.5 s.
@@ -117,7 +131,7 @@ What keeps this from being slower, none of which can change a result:
 
 - Key texts are numbered once, by looking the text itself up; everything after compares numbers.
 - Each line's weight, importance and length are worked out once, and the weight of a run is a subtraction of two running totals.
-- The search of a window looks up only every eighth left line, in a list of the right lines with the same key text. A run needs eight lines to score more than 500 at a weight of at most 70, so every candidate run takes in one of those lines. The spacing is worked out from the heaviest left line, not fixed at eight.
+- The search of a window looks up only every eighth left line, in a list of the right lines near the window with the same key text. A run needs eight lines to score more than 500 at a weight of at most 70, so every candidate run takes in one of those lines. The spacing is worked out from the heaviest a line can be.
 - The search stops looking lines up once it holds a run that is good enough and that starts nearer the top corner than any run in the lines not yet looked up could.
 - Closeness works out a region's lines once: each line becomes a string with one place for each occurrence of each byte, so the bytes two lines share are the marks two strings have in common. When a line repeats a byte so often that the strings would pass 2,048 places, keys in an array are used instead. The two give the same count, and a test holds them against each other.
 - Where the lengths of two lines alone put their closeness at −40, the shared bytes are not counted.

@@ -3,7 +3,6 @@
 namespace App\Commands;
 
 use App\Workspace\Leaving;
-use App\Workspace\Workspace;
 use Closure;
 
 /**
@@ -23,7 +22,7 @@ class AppCommands
                 id: 'app.quit',
                 title: 'Quit',
                 group: null,
-                run: fn (Workspace $workspace) => $leaving->settle($workspace->tabs, $quit),
+                run: fn () => $leaving->quit($quit),
                 shortcut: 'Primary+Q',
                 replaces: 'standard.quit',
             ),

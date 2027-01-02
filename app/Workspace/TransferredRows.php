@@ -32,11 +32,24 @@ class TransferredRows
     }
 
     /**
-     * A run has ended in a tab that still shows its comparison.
+     * Runs have ended in a tab that still shows their comparison.
+     *
+     * @param  list<Run>  $runs
+     * @param  list<Row>  $others  Folders besides those the runs changed.
      */
-    public function lookAgain(Tab $tab, Run $run): void
+    public function lookAgain(Tab $tab, array $runs, array $others = []): void
     {
-        $this->readAgain($tab, $run->plan->tree, $this->folders($run), fn (KeptView $kept) => $this->finish($tab, $run, $kept));
+        $folders = [];
+
+        foreach ([...array_merge(...array_map($this->folders(...), $runs)), ...$others] as $folder) {
+            $folders[$folder->id] = $folder;
+        }
+
+        usort($folders, fn (Row $one, Row $other) => $one->level <=> $other->level);
+
+        $this->readAgain($tab, $tab->content->tree, $folders, function (KeptView $kept) use ($runs): void {
+            array_map(fn (Run $run) => $this->finish($run, $kept), $runs);
+        });
     }
 
     /**
@@ -94,6 +107,11 @@ class TransferredRows
         $to = $run->plan->to;
         $folders = [];
 
+        // What is copied out of the comparison leaves it as it is.
+        if (is_null($to) && $run->plan->action === Action::COPY) {
+            return [];
+        }
+
         foreach ($run->attempted() as [$item]) {
             for ($folder = $item->row->parent; ! is_null($folder); $folder = $folder->parent) {
                 $folders[$folder->id] = $folder;
@@ -109,11 +127,11 @@ class TransferredRows
         return $folders;
     }
 
-    private function finish(Tab $tab, Run $run, KeptView $kept): void
+    private function finish(Run $run, KeptView $kept): void
     {
         $tree = $run->plan->tree;
 
-        if ($run->plan->action === Action::COPY) {
+        if ($run->plan->action === Action::COPY && ! is_null($run->plan->to)) {
             foreach ($run->attempted() as [$item, $outcome]) {
                 $row = $item->kind === EntryKind::FILE && $outcome->isDone() ? $kept->successor($item->row) : null;
 

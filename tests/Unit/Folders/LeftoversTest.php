@@ -47,18 +47,12 @@ it('leaves the app\'s temporary files out of a listing, and a fresh one where it
         ->and(file_get_contents($temporary))->toBe('o');
 });
 
-it('removes one that has not changed for longer than the given time', function () {
+it('removes a stale one', function () {
     $this->folders->write('left/a.txt', 'one');
     $temporary = $this->folders->write('left/'.TemporaryName::make(), 'o');
 
-    while (time() <= lstat($temporary)['ctime']) {
-        usleep(20_000);
-    }
-
-    $listing = Listing::read($this->folders->at('left'), leftovers: new Leftovers(staleAfter: 0));
-
-    expect($listing->error)->toBeNull()
-        ->and(array_column($listing->entries, 'name'))->toBe(['a.txt'])
+    expect(($this->listedWhenAllAreStale)())->toBe([null, ['a.txt']])
+        ->and(file_exists($temporary))->toBeFalse()
         ->and($this->folders->contents('left'))->toBe(['a.txt' => 'one']);
 });
 

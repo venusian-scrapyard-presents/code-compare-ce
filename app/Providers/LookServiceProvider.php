@@ -56,7 +56,9 @@ class LookServiceProvider extends ServiceProvider
         $config->set('toolkit', $look);
         $sets = new ColorSets($config->get('colors'), $look['colors']);
         $this->app->registerInstance(ColorSets::class, $sets);
-        $config->set('colors', $sets->for(Appearance::LIGHT));
+
+        // The colours are those of the window config asks for, until what was chosen is known.
+        $config->set('colors', $sets->for(Appearance::from($config->get('ui-toolkits.window.appearance'))));
 
         // A sketch shows what it shows as config says, whatever was chosen in the app.
         if ($this->app->isRocketRunning()) {

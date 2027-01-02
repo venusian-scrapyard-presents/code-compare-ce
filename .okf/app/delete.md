@@ -17,7 +17,7 @@ sources:
     title: The dialog's view
   - id: tests
     resource: ../../tests/Unit/Folders/Deletion
-    title: Unit tests of the engine; also tests/Unit/Workspace/DeletionsTest.php and tests/Feature/DeleteFilesTest.php
+    title: Unit tests of the engine; also tests/Feature/Workspace/DeletionsTest.php and tests/Feature/DeleteFilesTest.php
   - id: run
     resource: the app on AppKit, driven from inside its own process on scratch folders on 2026-12-27
     title: What was seen in the running app
@@ -37,7 +37,8 @@ sources:
 | `Plan`, `Item`, `Frame` | What a selection comes to on each side: every file, link and folder that goes. A folder that goes holds its items inside it |
 | `Task` | One item as a worker is handed it |
 | `Removal` | Carries out one task for good, and finds an item that is still what the folders showed |
-| `Run`, `Stage`, `Summary` | The run, where it stands, and its result line |
+| `Gigs\DeleteItem` | The gig that carries out a task in a worker |
+| `Run`, `Summary` | The run and its result line. Where it stands is a `Folders\Runs\Stage` |
 
 `App\Workspace\Trash` is the system's trash as the app sees it: `isThere()` and `put($path)`. `App\Window\WindowTrash` reaches it through the toolkit, `WindowKit::trash()`.
 
@@ -77,7 +78,7 @@ Whatever fails, the item is where it was and is reported with the reason. The ot
 | A file is deleted only with the size and time the folders showed | The user agreed to delete what they were shown |
 | A selected open folder goes when every row in it is selected with it | Select All and Delete would otherwise leave every open folder behind, empty |
 | The folders are read again before the numbers are shown | A file made since the tab opened would go without a word |
-| Delete waits while contents are compared or files are copied, and holds those off while it runs | One operation at a time |
+| Delete waits while contents are compared, or files are copied or changed in another way, and holds those off while it runs | One operation at a time |
 | Both sides are chosen when rows are selected on both. Each can be left out in the dialog | A row selected across both panes is on both sides |
 | Command-Backspace | The system's own key for moving to the trash |
 

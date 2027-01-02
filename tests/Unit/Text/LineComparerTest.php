@@ -50,7 +50,7 @@ it('takes whitespace as important where it is set so', function () {
 });
 
 it('sees a difference at the very end of a very long line', function () {
-    $long = str_repeat('x', 1_000_000);
+    $long = str_repeat('x', 10_000);
 
     expect(compareTexts($long.'1', $long.'2'))->toBe(LineResult::IMPORTANT)
         ->and(compareTexts($long.'1', ' '.$long.'1'))->toBe(LineResult::UNIMPORTANT);

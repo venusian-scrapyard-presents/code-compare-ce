@@ -2,6 +2,7 @@
 
 namespace App\Text\Alignment;
 
+use App\Text\LineWeight;
 use Generator;
 
 /**
@@ -10,8 +11,13 @@ use Generator;
  */
 class Windows
 {
-    /** @var array<int, list<int>> The right lines with each key text, in order. */
+    /** @var array<int, list<int>> The right lines with each key text, in order, among those near the window. */
     private array $places = [];
+
+    /** From which right line on they are in there, and up to which. */
+    private int $placedFrom = 0;
+
+    private int $placedTo = 0;
 
     /** The fewest lines a run needs to score as an anchor. */
     private readonly int $shortest;
@@ -24,23 +30,24 @@ class Windows
         private readonly GapFiller $filler,
         private readonly int $skew,
     ) {
-        foreach ($input->right->ids as $line => $id) {
-            $this->places[$id][] = $line;
-        }
-
-        $this->shortest = $input->left->heaviest > 0
-            ? intdiv($input->tuning->anchorAbove, $input->left->heaviest) + 1
-            : PHP_INT_MAX;
+        $this->shortest = intdiv($input->tuning->anchorAbove, LineWeight::IMPORTANT->value) + 1;
     }
 
     /**
      * The blocks of a region, given by the first line and the line after the last on each side.
      *
-     * @return Generator<int, Block>
+     * @param  bool  $mayStop  As for the walk, which never goes on after windows.
+     * @return Generator<int, Block, mixed, array{int, int, bool}|null>
      */
-    public function align(int $left, int $leftEnd, int $right, int $rightEnd): Generator
+    public function align(int $left, int $leftEnd, int $right, int $rightEnd, bool $mayStop = false): Generator
     {
+        $stopAt = $left + $right + 2 * $this->input->tuning->linesAtATime;
+
         while ($left < $leftEnd && $right < $rightEnd) {
+            if ($mayStop && $left + $right >= $stopAt) {
+                return [$left, $right, false];
+            }
+
             $windowEnd = min($left + $this->skew, $leftEnd);
             $windowRightEnd = min($right + $this->skew, $rightEnd);
             $reachesEnd = $windowEnd === $leftEnd && $windowRightEnd === $rightEnd;
@@ -71,11 +78,13 @@ class Windows
             if (is_null($goodEnough) && $reachesEnd) {
                 yield from $this->filler->fill($left, $leftEnd, $right, $rightEnd);
 
-                return;
+                return null;
             }
         }
 
         yield from $this->remainder($left, $leftEnd, $right, $rightEnd);
+
+        return null;
     }
 
     /**
@@ -116,6 +125,8 @@ class Windows
             return [[], null];
         }
 
+        $this->place($right, $rightEnd);
+        $this->input->left->reach($leftEnd);
         $leftIds = $this->input->left->ids;
         $rightIds = $this->input->right->ids;
         $above = $this->input->tuning->anchorAbove;
@@ -172,6 +183,23 @@ class Windows
     }
 
     /**
+     * Have the right lines of a window looked up by their key text. Windows only go down, so lines far above are
+     * let go of.
+     */
+    private function place(int $from, int $to): void
+    {
+        $this->input->right->reach($to);
+
+        if ($from < $this->placedFrom || $from > $this->placedTo || $from > $this->placedFrom + 64 * $this->skew) {
+            [$this->places, $this->placedFrom, $this->placedTo] = [[], $from, $from];
+        }
+
+        for ($ids = $this->input->right->ids; $this->placedTo < $to; $this->placedTo++) {
+            $this->places[$ids[$this->placedTo]][] = $this->placedTo;
+        }
+    }
+
+    /**
      * Whether a search outward from the top corner of a window meets one run before another.
      */
     private function isMetBefore(Run $run, Run $other): bool
@@ -207,14 +235,25 @@ class Windows
      */
     private function extended(Run $run, int $leftEnd, int $rightEnd): Run
     {
-        $leftIds = $this->input->left->ids;
-        $rightIds = $this->input->right->ids;
         $length = $run->length;
+        $leftIds = $rightIds = [];
 
-        while ($run->left + $length < $leftEnd && $run->right + $length < $rightEnd
-            && $leftIds[$run->left + $length] === $rightIds[$run->right + $length]) {
+        while ($run->left + $length < $leftEnd && $run->right + $length < $rightEnd) {
+            if (! isset($leftIds[$run->left + $length], $rightIds[$run->right + $length])) {
+                $leftIds = $rightIds = [];
+                $this->input->left->reach($run->left + $length + 4_096);
+                $this->input->right->reach($run->right + $length + 4_096);
+                [$leftIds, $rightIds] = [$this->input->left->ids, $this->input->right->ids];
+            }
+
+            if ($leftIds[$run->left + $length] !== $rightIds[$run->right + $length]) {
+                break;
+            }
+
             $length++;
         }
+
+        unset($leftIds, $rightIds);
 
         return Run::of($run->left, $run->right, $length, $this->input->left);
     }

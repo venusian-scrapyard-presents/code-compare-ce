@@ -269,3 +269,21 @@ it('has nothing to do for an empty plan, and ends at once', function () {
 
     expect($this->ended[0]->line())->toBe('There was nothing to delete.');
 });
+
+it('goes on with the rest when the trash breaks off, and leaves the file where it is', function () {
+    $this->folders->folder('trash');
+    $this->folders->write('left/a.txt', 'one');
+    $this->folders->write('left/b.txt', 'one');
+    $run = ($this->run)(toTrash: true, trash: fn (string $path) => str_ends_with($path, 'a.txt') ? throw new RuntimeException('No answer.') : ($this->trash)($path));
+    $summary = ($this->finish)($run);
+
+    expect([$summary->done, $summary->failed])->toBe([1, 1])
+        ->and($run->failures()[0][1])->toBe('It could not be moved to the Trash. No answer.')
+        ->and(($this->left)())->toBe(['a.txt']);
+});
+
+it('refuses to have no item under way at a time', function () {
+    $this->folders->write('left/a.txt', 'one');
+
+    expect(fn () => ($this->run)(atOnce: 0))->toThrow(InvalidArgumentException::class);
+});

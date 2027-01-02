@@ -17,7 +17,7 @@ sources:
     title: Unit tests of the comparison and the run
   - id: feature-test
     resource: ../../tests/Feature/CompareContentsTest.php
-    title: A run on the framework's real process pool
+    title: A run on the framework's real pool of worker threads
   - id: pools
     resource: ../../vendor/venusian/framework/src/Voyager/IOPools
     title: The framework's event loop, promises and worker pools
@@ -38,7 +38,7 @@ Two things. `FileComparison` compares two files where it is called, and knows no
 | `Outcome` | A content result, or the reason there is none. Plain data |
 | `Fallback` | Why a rules-based comparison went by the bytes. The value is the sentence to show |
 | `Run`, `RunState` | One run over a tree, and where it stands |
-| `Progress` | Pairs and bytes done, the current file, the number of errors |
+| `Folders\Runs\Progress` | Pairs and bytes done, the current file, the number of errors |
 | `Summary` | Pairs by result and the time taken. As a string, the sentence to show |
 | `App\Gigs\CompareContents` | The gig: two paths, the method, the text settings, whether links are followed[^gig] |
 
@@ -48,8 +48,8 @@ It goes by the bytes instead, and the outcome's `fallback` says why, in these ca
 
 | `Fallback` | When |
 |---|---|
-| `TOO_LARGE` | Either file has more than 50 MB (`textLimit`) |
-| `TOO_MANY_LINES` | The two files together have more than 1,000,000 lines (`lineLimit`) |
+| `TOO_LARGE` | Either file has more than 512 MB (`textLimit`) |
+| `TOO_MANY_LINES` | The two files together have more than 20,000,000 lines (`lineLimit`) |
 | `NOT_TEXT` | Either file looks binary to the text engine |
 | `NOT_DECODABLE` | Either file holds bytes its encoding cannot give a character, and the text shows no important difference |
 
@@ -84,17 +84,17 @@ $run->cancel();
 
 # How the gig crosses to a worker
 
-- The process pool starts `bin/pool-worker` in its own PHP process. It loads this app's `bootstrap/app.php`, boots the console kernel, and says it is ready. No window is involved.[^pools]
-- The gig goes down the worker's stdin serialized, and the `Outcome` comes back serialized. Both are values and enums only.
-- The pool returns a promise. Its callbacks run while the loop turns. An exception in the worker rejects it with a `RemoteException` that has only the class, message and trace, and a worker that dies rejects it with a `DeadWorkerException`. The run counts either as a pair that could not be compared, and the pool starts another worker.
-- Workers start when they are first needed and then stay until the loop's `run()` ends or `shutDown()` is called. An idle worker does not keep the loop running.
+- The pool, `thread-workers`, starts each worker as a thread of the app, with an interpreter of its own (`ext-parallel`). It loads this app's `bootstrap/app.php`, boots the console kernel, and says it is ready. No window is involved.[^pools]
+- The gig is handed to the thread serialized, and the `Outcome` comes back serialized. A thread that is done says so on a socket the loop waits on. Both are values and enums only.
+- The pool returns a promise. Its callbacks run while the loop turns. An exception in the worker rejects it with a `RemoteException` that has only the class, message and trace, and a worker that ends by itself rejects it with a `DeadWorkerException`. The run counts either as a pair that could not be compared, and the pool starts another worker.
+- Workers start when they are first needed and then stay until the loop's `run()` ends or `shutDown()` is called. An idle worker does not keep the loop running. A gig that is under way then is broken off.
 - A worker keeps the code it was started with.
 - The pool cannot stop a gig. After a cancel, the pairs under way, at most four, are finished by their workers and thrown away. Until then they occupy the pool for any other gig.
 - What a callback of a promise throws is kept in the next promise and seen by nobody. This is why the run calls its listeners from a loop timer.
 
 # What was measured
 
-On the development Mac on 2026-12-26, with four workers. The tests assert results, not times.
+On the development Mac on 2026-12-26, with four workers, which were processes then. The tests assert results, not times.
 
 | Case | CRC | Binary | Rules-based |
 |---|---|---|---|
@@ -107,11 +107,12 @@ On the development Mac on 2026-12-26, with four workers. The tests assert result
 | One pair of 6.6 MB, just under the line limit, 100 of 500,000 lines changed | | | 2.3 s, 432 MB |
 | One pair of 48 MB, just under both limits, 100 of 500,000 lines changed | | | 2.9 s, 539 MB |
 
-- Starting the workers takes nearly two seconds and dominates a small run. `warm()` on the pool pays that ahead of time.
+- Starting the workers took nearly two seconds as processes, and dominated a small run. As threads, four started and compared a pair each in 0.07 s on 2027-01-01. `warm()` on the pool starts them ahead of time.
 - Blocks of 64 KB: two equal files of 400 MB take 0.21 s in blocks of 4 KB, 0.14 s in 64 KB, and 0.13 s in 256 KB or more.
-- **Memory is what limits a rules-based comparison, and it goes by lines, not bytes**: about half a kilobyte for each line of the two files together. Without a line limit, two files of 10 MB in lines of 9 bytes, 1.2 million lines each, exhausted PHP's limit of 1 GB and the worker died. At the limit of 1,000,000 lines together the most measured was 539 MB. Where PHP allows a worker much less than 1 GB, a pair can still exhaust it: the pair is then "could not be compared", and the run goes on.
+- **Memory does not go by the size of the files.** The rows above with MB were measured on 2026-12-26, when a worker held every line. Since 2027-01-01 it holds some of them, and two files of 161 MB take 160 MB in the standard mode: see [text alignment](text-alignment.md). The limits are there for the time.
+- **A worker that does run out of memory is never heard of again**: seen on 2027-01-01 with the limit set to 96 MB. The framework's pool does not notice that the gig was broken off, so the pair stays under way and its worker is lost until the app is started again. Stop ends the run all the same. The aligner therefore stops by itself before that.
 - Counting the lines of a 48 MB file takes 15 ms.
-- The line limit bounds memory, not time. Lines that repeat are slow to align: 500,000 equal lines a side, 100 of them changed, take 16 s, and 20,000 empty lines a side, 4 of them changed, take 3.7 s, growing faster than the number of lines. 500,000 empty lines a side had not ended after about 100 s, when it was stopped.
+- Lines that repeat are slow to align: 500,000 equal lines a side, 100 of them changed, take 11 s, and of 500,000 empty lines half are done after 45 s.
 
 # Decisions
 
@@ -129,7 +130,7 @@ On the development Mac on 2026-12-26, with four workers. The tests assert result
 | The bytes of a pair are both sides, as listed when comparing began. When all sizes are 0, pairs are counted | The total must not move. Nought of nought is no measure |
 | The summary leaves out *unimportant* for CRC and binary, and always gives same, different and errors | "Leave out groups that do not apply", with "0 errors" in its own example. A cancelled run says "12 of 128 compared" |
 | Files of unequal size skip the byte comparison under rules-based and go straight to the text | They cannot be binary same |
-| Lines are limited as well as bytes, over both files together | The size alone does not bound the memory, and both files are held at once |
+| Lines are limited as well as bytes, over both files together | The time goes by lines, and a pair under way cannot be stopped |
 | Lines are counted from the bytes 0x0A and 0x0D, with a 0x0D directly before a 0x0A as one, and one more for the last line of each file | It needs no decoding and no whole file in memory. It is never lower than the lines the text engine makes: outside UTF-16 those bytes stand only for line endings, and in UTF-16 a zero lies between the bytes of two endings, so two are never taken for one |
 | The count may be higher | In UTF-16 a CR LF counts as two, and so does a character with one of the bytes in it; a CR CR LF counts as two in any encoding. UTF-16 files with Windows endings therefore reach the limit at half as many lines, which errs on the safe side |
 | The size is looked at before the lines, and the lines before whether the file is text | The size is known without reading, and whether a file is text is only known once it has been read as text. The result is binary differences each time; only the reason differs |
@@ -143,10 +144,10 @@ On the development Mac on 2026-12-26, with four workers. The tests assert result
 
 # Tests
 
-`tests/Unit/Folders/Contents`: `FileComparisonTest` on real files, `LineCountTest` against the text engine in every encoding it reads, `RunTest` with `HeldPool`, which ends each gig when the test says so, and `TurnedLoop`, the framework's loop turned one turn at a time.[^tests] `tests/Feature/CompareContentsTest.php` boots the app and runs a small tree through the real process pool.[^feature-test]
+`tests/Unit/Folders/Contents`: `FileComparisonTest` on real files, `LineCountTest` against the text engine in every encoding it reads, `RunTest` with `HeldPool`, which ends each gig when the test says so, and `TurnedLoop`, the framework's loop turned one turn at a time.[^tests] `tests/Feature/CompareContentsTest.php` boots the app and runs a small tree through the real pool of worker threads.[^feature-test]
 
 [^code]: App\Folders\Contents
 [^gig]: App\Gigs\CompareContents
 [^tests]: Unit tests of the comparison and the run
-[^feature-test]: A run on the framework's real process pool
+[^feature-test]: A run on the framework's real pool of worker threads
 [^pools]: The framework's event loop, promises and worker pools

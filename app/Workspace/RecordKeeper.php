@@ -27,12 +27,14 @@ class RecordKeeper
 
     /**
      * @param  float  $every  The shortest time between two writes for one comparison, in seconds.
+     * @param  int  $longest  The longest text that is written down, in bytes.
      */
     public function __construct(
         private readonly Workspace $workspace,
         private readonly LoopInterface $loop,
         private readonly RecordStore $store,
         private readonly float $every,
+        private readonly int $longest = 256 << 20,
     ) {
         $workspace->onChange($this->heard(...));
         $loop->onStop($this->stop(...));
@@ -177,6 +179,11 @@ class RecordKeeper
             // A file with damaged bytes is never written, so there is no text of it that a save would lose.
             if (($kept->known[$side->name] ?? null) == $mark || $editing->comparison->document($side)->isReadOnly()) {
                 continue;
+            }
+
+            // A record is written and read as a whole, which a text of this length would hold the app up for.
+            if ($editing->comparison->document($side)->lengthRead() > $this->longest) {
+                throw RecordNotWritten::tooLong();
             }
 
             $old = $kept->files[$side->name] ?? null;

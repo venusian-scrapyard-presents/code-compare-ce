@@ -1,5 +1,5 @@
 @template
-{{-- Home: the remembered folder comparisons on the left, and on the right where a comparison starts, by a
+{{-- Home: the remembered comparisons on the left, and on the right where a comparison starts, by a
      drop anywhere on it or by a button. What was chosen, refused or asked is the tab's. --}}
 <Column name="home" fill :background="$this->color('home')"
     @drop="dropped" @dragEnter="fn () => $this->hovered(true)" @dragLeave="fn () => $this->hovered(false)">
@@ -17,7 +17,7 @@
                 </Column>
             </ScrollView>
             @else
-            <Label name="no-sessions" key="no-sessions" fill="horizontal" font="12" wrap :color="$this->color('message')">Folders you compare are listed here.</Label>
+            <Label name="no-sessions" key="no-sessions" fill="horizontal" font="12" wrap :color="$this->color('message')">Folders and files you compare are listed here.</Label>
             <Spacer key="rest" />
             @endif
         </Column>
@@ -58,9 +58,12 @@
             @endif
             <Overlay name="drop-zone" key="drop-zone" fill minSize="0 160" cornerRadius="12" :background="$this->color($this->hovering ? 'drop' : 'home-well')" :border="'2 '.$this->color($this->hovering ? 'folder-outline' : 'header-line')">
                 <Column name="begin" align="center center" spacing="12">
-                    <Label align="center" textAlign="center" font="20" :color="$this->color('text')">Drop two folders to compare them</Label>
+                    <Label align="center" textAlign="center" font="20" :color="$this->color('text')">Drop two folders or two files to compare them</Label>
                     <Label align="center" textAlign="center" font="13" :color="$this->color('message')">or begin with an empty comparison</Label>
-                    <Button name="folder-compare" align="center" @click="run('home.folder-compare')">Folder Compare</Button>
+                    <Row name="kinds" align="center" spacing="12">
+                        <Button name="folder-compare" @click="run('home.folder-compare')">Folder Compare</Button>
+                        <Button name="text-compare" @click="run('home.text-compare')">Text Compare</Button>
+                    </Row>
                 </Column>
             </Overlay>
             <Row key="notice-row" fill="horizontal" :visible="! is_null($this->home()->notice)">

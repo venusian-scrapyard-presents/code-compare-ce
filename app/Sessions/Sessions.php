@@ -24,6 +24,16 @@ class Sessions
     }
 
     /**
+     * The remembered sessions of every kind, the last used first.
+     *
+     * @return list<Session>
+     */
+    public function all(): array
+    {
+        return StoredSession::query()->orderByDesc('place')->get()->map($this->session(...))->all();
+    }
+
+    /**
      * The remembered sessions of a kind, the last used first.
      *
      * @return list<Session>

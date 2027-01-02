@@ -20,16 +20,16 @@ class LineMarks
     /** @var WeakMap<Line, true> Of those, the ones the last save wrote. */
     private WeakMap $written;
 
-    /** @var WeakMap<Line, true> The lines as read that the last save no longer had. */
+    /** @var WeakMap<Line, true> The lines as read that an edit took out. Only the history may bring them back. */
+    private WeakMap $taken;
+
+    /** @var WeakMap<Line, true> Of those, the ones the last save no longer had. */
     private WeakMap $leftOut;
 
-    /**
-     * @param  list<Line>  $read  The lines as they are in the file.
-     */
-    public function __construct(
-        private readonly array $read,
-    ) {
+    public function __construct()
+    {
         $this->made = new WeakMap;
+        $this->taken = new WeakMap;
         $this->written = new WeakMap;
         $this->leftOut = new WeakMap;
     }
@@ -46,10 +46,10 @@ class LineMarks
     /**
      * Those of some lines that are not unchanged, each with its state, by the keys they are given with.
      *
-     * @param  array<int, Line>  $lines
+     * @param  iterable<int, Line>  $lines
      * @return array<int, EditState>
      */
-    public function among(array $lines): array
+    public function among(iterable $lines): array
     {
         if ($this->isClean()) {
             return [];
@@ -87,26 +87,40 @@ class LineMarks
     }
 
     /**
-     * The file now holds these lines and no others.
+     * An edit took these lines out.
      *
-     * @param  list<Line>  $lines
+     * @param  iterable<Line>  $lines
      */
-    public function saved(array $lines): void
+    public function taken(iterable $lines): void
+    {
+        foreach ($lines as $line) {
+            if (! isset($this->made[$line])) {
+                $this->taken[$line] = true;
+            }
+        }
+    }
+
+    /**
+     * The file now holds the lines of a document and no others. Those as read that no edit took out are in it.
+     *
+     * @param  iterable<Line>  $putIn  The lines of it that edits put in, or put back.
+     */
+    public function saved(iterable $putIn): void
     {
         $this->written = new WeakMap;
         $this->leftOut = new WeakMap;
-        $present = [];
+        $present = new WeakMap;
 
-        foreach ($lines as $line) {
-            $present[spl_object_id($line)] = true;
+        foreach ($putIn as $line) {
+            $present[$line] = true;
 
             if (isset($this->made[$line])) {
                 $this->written[$line] = true;
             }
         }
 
-        foreach ($this->read as $line) {
-            if (! isset($present[spl_object_id($line)])) {
+        foreach ($this->taken as $line => $_) {
+            if (! isset($present[$line])) {
                 $this->leftOut[$line] = true;
             }
         }

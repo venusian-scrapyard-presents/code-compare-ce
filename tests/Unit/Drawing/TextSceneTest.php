@@ -209,3 +209,44 @@ it('says something in place of the rows of each pane', function () {
 
     expect(array_column(DrawnTexts::in($this->painter->draw($scene)), 0))->toBe(['Drop a file here']);
 });
+
+it('draws the selection from its first character to its last, paler without the keyboard', function () {
+    ($this->open)(['abcd|abcd', 'ef|ef']);
+    $this->selection->select(Side::LEFT, 0, 1, 0, 3);
+    $palette = new Palette(require dirname(__DIR__, 3).'/config/colors.php');
+    $in = function (string $color, bool $hasFocus) use ($palette): array {
+        $dump = ($this->dump)($this->painter->draw(($this->scene)(hasFocus: $hasFocus), whole: true));
+
+        return array_values(array_map(trim(...), preg_grep(sprintf('/fill-rect .*%08X/i', $palette->color($color)), explode("\n", $dump))));
+    };
+
+    // The left text begins at 33, and two characters of 10 points are selected after the first.
+    expect($in('selection', true))->toHaveCount(1)
+        ->and($in('selection', true)[0])->toContain('fill-rect 43 0 20 16')
+        ->and($in('selected-text-unfocused', false)[0])->toContain('fill-rect 43 0 20 16')
+        ->and($in('selection', false))->toBe([]);
+});
+
+it('draws the caret before its character', function () {
+    ($this->open)(['abcd|abcd']);
+    $this->selection->place(Side::LEFT, 0, 2);
+
+    expect(($this->dump)($this->painter->draw(($this->scene)(hasFocus: true, hasCaret: true))))->toContain('fill-rect 53 0 2 16')
+        ->and(($this->dump)($this->painter->draw(($this->scene)(hasFocus: true, hasCaret: false))))->not->toContain('fill-rect 53 0 2 16');
+});
+
+it('tints the pane that a dragged file is over', function () {
+    ($this->open)(['a|a']);
+    $color = sprintf('%08X', new Palette(require dirname(__DIR__, 3).'/config/colors.php')->color('drop'));
+    $lines = preg_grep("/{$color}/i", explode("\n", ($this->dump)($this->painter->draw(($this->scene)(dropSide: Side::RIGHT)))));
+
+    expect($lines)->toHaveCount(1)->and(array_last($lines))->toContain('503 0 500 160');
+});
+
+it('draws a mere line for hidden rows when their number is not to be shown', function () {
+    ($this->open)([...array_fill(0, 12, 'a|a'), 'b|c']);
+    $this->rows = VisibleRows::of($this->comparison, differences: true, same: false, barHeight: 0.5);
+
+    expect(array_column(DrawnTexts::in($this->painter->draw(($this->scene)(hasCounts: true))), 0))->toContain('12 lines')
+        ->and(array_column(DrawnTexts::in($this->painter->draw(($this->scene)(hasCounts: false))), 0))->not->toContain('12 lines');
+});

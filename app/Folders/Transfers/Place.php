@@ -96,6 +96,16 @@ readonly class Place
         return $one !== false && $other !== false && (self::contains($one, $other) || self::contains($other, $one));
     }
 
+    /**
+     * Whether a path is a folder itself, or is somewhere inside it.
+     */
+    public static function holds(string $folder, string $path): bool
+    {
+        [$folder, $path] = [realpath($folder), realpath($path)];
+
+        return $folder !== false && $path !== false && self::contains($folder, $path);
+    }
+
     private static function contains(string $folder, string $path): bool
     {
         $wanted = Disk::look($folder);

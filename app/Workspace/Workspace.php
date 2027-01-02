@@ -10,6 +10,7 @@ use App\Sessions\AppSettings;
 use App\Sessions\Session;
 use App\Sessions\SessionKind;
 use App\Sessions\Sessions;
+use App\Sessions\TextSettings;
 use App\Text\Recovery\LostComparison;
 use App\Text\Side as TextSide;
 use Closure;
@@ -98,14 +99,14 @@ class Workspace
     }
 
     /**
-     * The remembered folder comparisons, the last used first. They are read once for each change to them,
+     * The remembered comparisons, the last used first. They are read once for each change to them,
      * so a view may ask on every render.
      *
      * @return list<Session>
      */
     public function recent(): array
     {
-        return $this->recent ??= $this->sessions->recent();
+        return $this->recent ??= $this->sessions->all();
     }
 
     /**
@@ -153,6 +154,14 @@ class Workspace
     }
 
     /**
+     * A comparison of two files by the rules new ones begin with.
+     */
+    public function textSession(string $left, string $right): Session
+    {
+        return Session::text($left, $right, new TextSettings($this->settings->textRules()));
+    }
+
+    /**
      * Open a comparison with its recovered text, where a session opens, or in the tab that shows the same
      * files. What that tab holds is let go of, so it must have nothing unsaved.
      */
@@ -161,7 +170,7 @@ class Workspace
         $open = $this->tabWith($lost->path(TextSide::LEFT), $lost->path(TextSide::RIGHT));
 
         if (is_null($open)) {
-            return $this->place(new TextComparison(Session::text($lost->path(TextSide::LEFT), $lost->path(TextSide::RIGHT))->opened(), lost: $lost));
+            return $this->place(new TextComparison($this->textSession($lost->path(TextSide::LEFT), $lost->path(TextSide::RIGHT))->opened(), lost: $lost));
         }
 
         $open->show(new TextComparison($open->content->session, $open->content->origin, lost: $lost));
@@ -219,10 +228,11 @@ class Workspace
         }
 
         $files = $this->filesOf($tree, $row);
-        $open = $this->tabWith($files->left, $files->right);
+        $open = $this->tabWith($files->left, $files->right) ?? $this->tabWith($files->right, $files->left);
 
-        // The same files in two tabs would write over each other. A tab that came from elsewhere is the row's now.
-        if (! is_null($open) && is_null($this->folderTabOf($open))) {
+        // The same files in two tabs would write over each other. A tab that came from elsewhere, or whose row is
+        // gone since the folders were swapped, is the row's now.
+        if (! is_null($open) && is_null($this->rowOf($open))) {
             $open->content->belongTo(new Origin($folders, $row));
             $this->activate($open);
 
@@ -260,7 +270,7 @@ class Workspace
         // A side that was saved under another name is not the row's file any more.
         $files = $this->filesOf($tab->content->origin->tab->content->tree, $row);
 
-        return $files->comparesLike($tab->content->session) ? $row : null;
+        return $files->comparesLike($tab->content->session) || $files->swapped()->comparesLike($tab->content->session) ? $row : null;
     }
 
     /**
@@ -268,7 +278,7 @@ class Workspace
      */
     private function filesOf(Tree $tree, Row $row): Session
     {
-        return Session::text($tree->placeOf($row, Side::LEFT) ?? '', $tree->placeOf($row, Side::RIGHT) ?? '');
+        return $this->textSession($tree->placeOf($row, Side::LEFT) ?? '', $tree->placeOf($row, Side::RIGHT) ?? '');
     }
 
     /**
@@ -322,6 +332,28 @@ class Workspace
 
         $tab->show($started);
         $this->settle(Change::REPLACED, $tab, fn () => $this->recordStart($started));
+    }
+
+    /**
+     * Exchange the two files of a text comparison. They are read again, and a tab that was opened from a row
+     * of a folder comparison is still that row's.
+     */
+    public function swapTexts(Tab $tab): void
+    {
+        $before = $tab->content;
+
+        if (! $before instanceof TextComparison) {
+            throw new InvalidArgumentException('Only a text comparison has two files to exchange.');
+        }
+
+        $swapped = new TextComparison($before->session->swapped()->opened());
+        $swapped->turnFrom($before);
+        $tab->show($swapped);
+        $this->settle(Change::REPLACED, $tab, function () use ($swapped): void {
+            if ($swapped->isRemembered()) {
+                $this->recordStart($swapped);
+            }
+        });
     }
 
     /**

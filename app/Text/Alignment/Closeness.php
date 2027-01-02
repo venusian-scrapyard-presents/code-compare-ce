@@ -58,6 +58,8 @@ readonly class Closeness
      */
     public function rows(int $left, int $leftEnd, int $right, int $rightEnd): Generator
     {
+        $this->input->left->reach($leftEnd);
+        $this->input->right->reach($rightEnd);
         $tuning = $this->input->tuning;
         $ids = $this->input->right->ids;
         $weights = $this->input->right->weights;
@@ -144,8 +146,8 @@ readonly class Closeness
     private function bytes(int $left, int $leftEnd, int $right, int $rightEnd): array
     {
         $counts = [
-            $this->counts(array_slice($this->input->left->texts, $left, $leftEnd - $left)),
-            $this->counts(array_slice($this->input->right->texts, $right, $rightEnd - $right)),
+            $this->counts($this->input->left->texts($left, $leftEnd - $left)),
+            $this->counts($this->input->right->texts($right, $rightEnd - $right)),
         ];
         $most = [];
 

@@ -22,7 +22,10 @@ class ReloadSide implements ShouldPool
     public function handle(): FinishedReload|string
     {
         try {
-            return $this->reload->read();
+            $reload = $this->reload->read();
+            $reload->document->giveAway();
+
+            return $reload;
         } catch (ReadFailed $failure) {
             return $failure->getMessage();
         }

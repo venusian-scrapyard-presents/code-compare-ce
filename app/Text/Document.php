@@ -2,6 +2,11 @@
 
 namespace App\Text;
 
+use App\Text\Keeping\FileText;
+use App\Text\Keeping\LineBlocks;
+use App\Text\Keeping\LineRanges;
+use App\Text\Keeping\PrivateCopy;
+use App\Text\Viewing\Ruler;
 use Countable;
 use InvalidArgumentException;
 use OutOfRangeException;
@@ -11,32 +16,40 @@ use OutOfRangeException;
  * mark and every line's own ending.
  *
  * Lines are counted from 0. There is always at least one, and the last is the only one without an
- * ending, so a file that ends with a newline has an empty last line. A document holds plain data
- * and can be handed over by a worker; a clone is a copy that later edits do not reach.
+ * ending, so a file that ends with a newline has an empty last line. A document can be handed over by
+ * a worker, which calls `giveAway()` first; a clone is a copy that later edits do not reach.
+ *
+ * However long the file is, only some of its lines are in memory at a time, besides those that edits put in.
  */
 class Document implements Countable
 {
+    private LineRanges $lines;
+
     /** @var array<string, int> How many lines end in each style, under the style's own ending. */
-    private array $styles = [];
+    private array $styles;
 
     /**
-     * @param  list<Line>  $lines
+     * @param  LineBlocks  $read  The lines as they were read.
      * @param  bool  $isBinary  Whether the file looked binary when it was read.
      * @param  int|null  $firstDamagedLine  The first line whose bytes the encoding could not take
      *                                      and give back, or null when there is none.
-     * @param  string|null  $source  The bytes of a damaged file, which its lines cannot give back.
+     * @param  PrivateCopy|null  $source  The bytes of a damaged file, which its lines cannot give back.
      */
     private function __construct(
-        private array $lines,
+        private readonly LineBlocks $read,
         public private(set) Encoding $encoding,
         public private(set) bool $hasByteOrderMark,
         public readonly bool $isBinary,
         public readonly ?int $firstDamagedLine,
-        private readonly ?string $source,
+        private readonly ?PrivateCopy $source,
     ) {
-        foreach ($lines as $line) {
-            $this->countEnding($line, 1);
-        }
+        $this->lines = new LineRanges($read);
+        $this->styles = $read->styles;
+    }
+
+    public function __clone()
+    {
+        $this->lines = clone $this->lines;
     }
 
     /**
@@ -57,33 +70,70 @@ class Document implements Countable
             throw ReadFailed::notAFile($path);
         }
 
-        $bytes = @file_get_contents($path);
+        $file = new FileText($path);
+        $start = $file->start(65_536);
 
-        if ($bytes === false) {
-            throw ReadFailed::notReadable($path);
-        }
-
-        return self::fromBytes($bytes, $encoding);
+        return self::fromPieces(
+            $start,
+            $encoding ?? EncodingDetection::ofBlocks($start, $file->blocks()),
+            $file->pieces(...),
+        );
     }
 
     public static function fromBytes(string $bytes, ?Encoding $encoding = null): self
     {
-        $encoding ??= EncodingDetection::detect($bytes);
-        $mark = $encoding->byteOrderMark();
-        $hasMark = $mark !== '' && str_starts_with($bytes, $mark);
-        $body = $hasMark ? substr($bytes, strlen($mark)) : $bytes;
-        $text = $encoding->decode($body);
-        $lines = self::split($text);
-        $damaged = $encoding->encode($text) === $body ? null : self::findDamage($lines, $body, $encoding);
-
-        return new self(
-            $lines,
-            $encoding,
-            $hasMark,
-            BinaryCheck::isBinary($bytes, $encoding),
-            $damaged,
-            is_null($damaged) ? null : $bytes,
+        return self::fromPieces(
+            $bytes,
+            $encoding ?? EncodingDetection::detect($bytes),
+            fn (Encoding $encoding, int $skip) => [substr($bytes, $skip)],
         );
+    }
+
+    /**
+     * @param  string  $start  The first 64 KB of the bytes, or all there is.
+     * @param  callable(Encoding, int): iterable<string>  $pieces  Gives the bytes, without a number of them at the
+     *                                                            start, in pieces that end where a line does.
+     */
+    private static function fromPieces(string $start, Encoding $encoding, callable $pieces): self
+    {
+        $mark = $encoding->byteOrderMark();
+        $hasMark = $mark !== '' && str_starts_with($start, $mark);
+        $skip = $hasMark ? strlen($mark) : 0;
+        $damaged = null;
+
+        $blocks = LineBlocks::from((function () use ($pieces, $encoding, $skip, &$damaged): iterable {
+            $lines = 0;
+
+            foreach ($pieces($encoding, $skip) as $bytes) {
+                $text = $encoding->decode($bytes);
+
+                if (is_null($damaged)) {
+                    $isWhole = $encoding->encode($text) === $bytes;
+                    $damaged = $isWhole ? null : $lines + self::findDamage(self::split($text), $bytes, $encoding);
+                    $lines += $isWhole ? self::countEndings($text) : 0;
+                }
+
+                yield $text;
+            }
+        })());
+
+        $source = null;
+
+        if (! is_null($damaged)) {
+            $source = PrivateCopy::of($hasMark ? $mark : '');
+
+            foreach ($pieces($encoding, $skip) as $bytes) {
+                $source->add($bytes);
+            }
+        }
+
+        return new self($blocks, $encoding, $hasMark, BinaryCheck::isBinary($start, $encoding), $damaged, $source);
+    }
+
+    private static function countEndings(string $text): int
+    {
+        // A LF ends a line, and so does a CR that no LF follows, but for the first of two before one.
+        return substr_count($text, "\n") + substr_count($text, "\r") - substr_count($text, "\r\n") - substr_count($text, "\r\r\n");
     }
 
     /**
@@ -93,12 +143,12 @@ class Document implements Countable
      */
     public static function ofText(string $text, Encoding $encoding, bool $hasByteOrderMark): self
     {
-        return new self(self::split($text), $encoding, $hasByteOrderMark, BinaryCheck::isBinary($text, $encoding), null, null);
+        return new self(LineBlocks::of($text), $encoding, $hasByteOrderMark, BinaryCheck::isBinary($text, $encoding), null, null);
     }
 
     public function count(): int
     {
-        return count($this->lines);
+        return $this->lines->count();
     }
 
     /**
@@ -108,24 +158,88 @@ class Document implements Countable
     {
         $text = '';
 
-        foreach ($this->lines as $line) {
-            $text .= $line->text.$line->ending->value;
+        foreach ($this->lines->pieces() as $piece) {
+            $text .= $piece;
         }
 
         return $text;
     }
 
     /**
+     * A stretch of lines, or all of them, which for a long file is more than one wants.
+     *
      * @return list<Line>
      */
-    public function lines(): array
+    public function lines(int $from = 0, ?int $count = null): array
     {
-        return $this->lines;
+        return $this->lines->slice($from, $count ?? count($this));
     }
 
     public function line(int $index): Line
     {
-        return $this->lines[$index] ?? throw $this->noLine($index);
+        return $this->lines->line($index) ?? throw $this->noLine($index);
+    }
+
+    /**
+     * The text of each line of a stretch without its ending, one after another. It is the way to go over a long file.
+     *
+     * @return iterable<string>
+     */
+    public function texts(int $from = 0, ?int $count = null): iterable
+    {
+        return $this->lines->texts($from, $count ?? count($this));
+    }
+
+    /**
+     * The lines that edits put in, by their number. The others are as they were read.
+     *
+     * @return iterable<int, Line>
+     */
+    public function linesPutIn(): iterable
+    {
+        return $this->lines->putIn();
+    }
+
+    /**
+     * Hold some lines as if an edit had put them in, each as the object it is now.
+     *
+     * @param  list<int>  $numbers  In rising order.
+     */
+    public function hold(array $numbers): void
+    {
+        foreach ($numbers as $number) {
+            $this->lines->splice($number, 1, [$this->line($number)]);
+        }
+    }
+
+    /**
+     * How many of the first lines are the very same in another document, as far as that is known without
+     * looking at each.
+     */
+    public function sharedStart(self $other): int
+    {
+        return $this->lines->sharedStart($other->lines);
+    }
+
+    /**
+     * How wide the widest line is. For a long file it may be that of a line that was there when it was read.
+     *
+     * @param  int  $exactUpTo  The most lines that are all looked at.
+     */
+    public function widest(Ruler $ruler, int $exactUpTo = 20_000): float
+    {
+        return count($this) <= $exactUpTo
+            ? $ruler->widest($this->texts())
+            : max($this->read->widest($ruler), $ruler->widest(array_map(fn (Line $line) => $line->text, iterator_to_array($this->linesPutIn()))));
+    }
+
+    /**
+     * Have whoever takes this over from a worker keep its text.
+     */
+    public function giveAway(): void
+    {
+        $this->read->giveAway();
+        $this->source?->giveAway();
     }
 
     /**
@@ -142,7 +256,7 @@ class Document implements Countable
      */
     public function endingStyle(): ?LineEnding
     {
-        $style = $this->lines[0]->ending->style();
+        $style = $this->line(0)->ending->style();
 
         return $style === LineEnding::NONE ? null : $style;
     }
@@ -164,11 +278,28 @@ class Document implements Countable
     }
 
     /**
+     * Give any number of lines another text at once. Each keeps its ending, and none may be emptied where endings
+     * of more than one style are in use.
+     *
+     * @param  array<int, Line>  $lines  By their number, in rising order.
+     */
+    public function rewrite(array $lines): void
+    {
+        $this->refuseEditWhenReadOnly();
+
+        foreach ($lines as $line) {
+            $this->refuseUnlessOneLine($line->text);
+        }
+
+        $this->lines->put($lines);
+    }
+
+    /**
      * Put a new line before the one at an index, or after the last when the index is the count.
      */
     public function insert(int $index, string $text): void
     {
-        if ($index === count($this->lines)) {
+        if ($index === count($this)) {
             $last = $this->line($index - 1);
             $this->splice($index - 1, 1, [new Line($last->text, $this->newEnding()), new Line($text)]);
 
@@ -187,8 +318,8 @@ class Document implements Countable
         $this->line($index);
 
         match (true) {
-            count($this->lines) === 1 => $this->splice(0, 1, [new Line('')]),
-            $index === count($this->lines) - 1 => $this->splice($index - 1, 2, [new Line($this->lines[$index - 1]->text)]),
+            count($this) === 1 => $this->splice(0, 1, [new Line('')]),
+            $index === count($this) - 1 => $this->splice($index - 1, 2, [new Line($this->line($index - 1)->text)]),
             default => $this->splice($index, 1, []),
         };
     }
@@ -206,7 +337,7 @@ class Document implements Countable
     {
         $this->refuseEditWhenReadOnly();
 
-        $total = count($this->lines);
+        $total = count($this);
         $end = $from + $count;
 
         if ($from < 0 || $count < 0 || $end > $total) {
@@ -217,7 +348,7 @@ class Document implements Countable
             $this->refuseUnlessOneLine($line->text);
         }
 
-        $last = $lines === [] ? ($this->lines[$from - 1] ?? null) : $lines[array_key_last($lines)];
+        $last = $lines === [] ? $this->lines->line($from - 1) : $lines[array_key_last($lines)];
         $withoutEnding = count(array_filter($lines, fn (Line $line) => $line->ending === LineEnding::NONE));
         $followsTheLast = $count === 0 && $from === $total && $lines !== [];
         $fits = $end < $total
@@ -230,7 +361,7 @@ class Document implements Countable
 
         [$from, $count, $lines] = $this->settled($from, $count, $lines);
 
-        foreach (array_slice($this->lines, $from, $count) as $line) {
+        foreach ($this->lines->slice($from, $count) as $line) {
             $this->countEnding($line, -1);
         }
 
@@ -238,7 +369,7 @@ class Document implements Countable
             $this->countEnding($line, 1);
         }
 
-        array_splice($this->lines, $from, $count, $lines);
+        $this->lines->splice($from, $count, $lines);
     }
 
     /**
@@ -258,7 +389,7 @@ class Document implements Countable
         $end = $from + $count;
 
         if ($style === LineEnding::MACINTOSH) {
-            $above = $this->lines[$from - 1] ?? null;
+            $above = $this->lines->line($from - 1);
 
             foreach ($lines as $index => $line) {
                 if ($this->runTogether($above, $line)) {
@@ -268,7 +399,7 @@ class Document implements Countable
                 $above = $lines[$index];
             }
 
-            while ($this->runTogether($above, $this->lines[$end] ?? null)) {
+            while ($this->runTogether($above, $this->lines->line($end))) {
                 $lines[] = $above = new Line('', $style);
                 $end++;
             }
@@ -276,7 +407,7 @@ class Document implements Countable
             return [$from, $end - $from, $lines];
         }
 
-        $below = $this->lines[$end] ?? null;
+        $below = $this->lines->line($end);
 
         for ($index = count($lines) - 1; $index >= 0; $index--) {
             if ($this->runTogether($lines[$index], $below)) {
@@ -288,8 +419,8 @@ class Document implements Countable
 
         $changed = [];
 
-        while ($this->runTogether($this->lines[$from - 1] ?? null, $below)) {
-            $changed[] = $below = new Line($this->lines[$from - 1]->text, $style);
+        while ($this->runTogether($this->lines->line($from - 1), $below)) {
+            $changed[] = $below = new Line($this->line($from - 1)->text, $style);
             $from--;
         }
 
@@ -350,17 +481,83 @@ class Document implements Countable
 
         if (! is_null($this->source)) {
             return $encoding === $this->encoding
-                ? $this->source
+                ? $this->source->read(0, $this->source->length())
                 : throw ReadOnlyDocument::damagedAt($this->firstDamagedLine, $this->encoding);
         }
 
-        $text = $this->text();
+        return implode('', iterator_to_array($this->pieces($encoding), false));
+    }
 
-        if (! $encoding->holds($text)) {
-            throw new UnwritableText($encoding, $this->unwritableCharacters($encoding));
+    /**
+     * The same a piece at a time, so that a long text need not be in memory as a whole. Whether the encoding can
+     * hold it is known before the first.
+     *
+     * @return iterable<string>
+     *
+     * @throws UnwritableText when the encoding cannot hold every character
+     */
+    public function pieces(?Encoding $encoding = null): iterable
+    {
+        $encoding ??= $this->encoding;
+
+        if (! is_null($this->source)) {
+            return [$this->toBytes($encoding)];
         }
 
-        return ($this->hasMarkIn($encoding) ? $encoding->byteOrderMark() : '').$encoding->encode($text);
+        foreach ($encoding === Encoding::UTF_8 ? [] : $this->lines->pieces() as $piece) {
+            if (! $encoding->holds($piece)) {
+                throw new UnwritableText($encoding, $this->unwritableCharacters($encoding));
+            }
+        }
+
+        return (function () use ($encoding): iterable {
+            yield $this->hasMarkIn($encoding) ? $encoding->byteOrderMark() : '';
+
+            foreach ($this->lines->pieces() as $piece) {
+                yield $encoding->encode($piece);
+            }
+        })();
+    }
+
+    /**
+     * Whether another document comes to the very same bytes.
+     */
+    public function hasBytesOf(self $other): bool
+    {
+        [$mine, $theirs] = ['', ''];
+        $others = (static fn () => yield from $other->pieces())();
+
+        foreach ($this->pieces() as $piece) {
+            $mine .= $piece;
+
+            while (strlen($theirs) < strlen($mine) && $others->valid()) {
+                $theirs .= $others->current();
+                $others->next();
+            }
+
+            $length = min(strlen($mine), strlen($theirs));
+
+            if (strncmp($mine, $theirs, $length) !== 0 || $length < strlen($mine)) {
+                return false;
+            }
+
+            [$mine, $theirs] = ['', substr($theirs, $length)];
+        }
+
+        while ($theirs === '' && $others->valid()) {
+            $theirs = $others->current();
+            $others->next();
+        }
+
+        return $theirs === '';
+    }
+
+    /**
+     * How long the text was when it was read, in bytes of UTF-8.
+     */
+    public function lengthRead(): int
+    {
+        return $this->read->length();
     }
 
     private function hasMarkIn(Encoding $encoding): bool
@@ -377,14 +574,16 @@ class Document implements Countable
     {
         $found = [];
 
-        foreach ($this->lines as $index => $line) {
-            if ($encoding->holds($line->text)) {
+        foreach ($this->texts() as $text) {
+            $index = ($index ?? -1) + 1;
+
+            if ($encoding->holds($text)) {
                 continue;
             }
 
             $position = 0;
 
-            foreach (mb_str_split($line->text, 1, 'UTF-8') as $character) {
+            foreach (mb_str_split($text, 1, 'UTF-8') as $character) {
                 if (! isset($found[$character]) && ! $encoding->holds($character)) {
                     $found[$character] = new UnwritableCharacter($character, $index, $position);
                 }
@@ -466,6 +665,6 @@ class Document implements Countable
 
     private function noLine(int $index): OutOfRangeException
     {
-        return new OutOfRangeException("There is no line {$index} in a document of ".count($this->lines).' lines.');
+        return new OutOfRangeException("There is no line {$index} in a document of ".count($this).' lines.');
     }
 }

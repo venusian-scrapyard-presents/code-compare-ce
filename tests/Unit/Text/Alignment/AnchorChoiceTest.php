@@ -19,14 +19,14 @@ function runAt(int $left, int $right, int $length): Run
  */
 function besideChosen(Run $chosen, Run $run): ?array
 {
-    $weights = Input::ofTexts(Alignments::lines('line', 100), [])->left;
+    $weights = Input::ofTexts(Alignments::lines('line', 100), [])->reachEnd()->left;
     $left = AnchorChoice::beside($chosen, $run, $weights, new Tuning);
 
     return is_null($left) ? null : [$left->left, $left->right, $left->length, $left->score];
 }
 
 it('scores a run by the weights of its left lines', function () {
-    $input = Input::ofTexts(['a();', '', '  ', 'b();'], ['a();', '', '  ', 'b();', 'c();']);
+    $input = Input::ofTexts(['a();', '', '  ', 'b();'], ['a();', '', '  ', 'b();', 'c();'])->reachEnd();
 
     expect(Run::of(0, 0, 4, $input->left)->score)->toBe(70 + 2 + 31 + 70)
         ->and(Run::of(1, 1, 2, $input->left)->score)->toBe(33);
@@ -72,7 +72,7 @@ it('takes the highest score first, then the earlier start on the right, then on 
 });
 
 it('chooses anchors that keep their order on both sides, and gives them in file order', function () {
-    $weights = Input::ofTexts(Alignments::lines('line', 100), [])->left;
+    $weights = Input::ofTexts(Alignments::lines('line', 100), [])->reachEnd()->left;
     $places = fn (array $runs) => array_map(fn (Run $run) => [$run->left, $run->right, $run->length], $runs);
 
     $chosen = AnchorChoice::choose([

@@ -19,5 +19,7 @@ enum StepName: string
     case INSERT_LINE_AFTER = 'Insert Line After';
     case INSERT_LINE_BEFORE = 'Insert Line Before';
     case INSERT_LINE_BREAK = 'Insert Line Break';
+    case REPLACE = 'Replace';
+    case REPLACE_ALL = 'Replace All';
     case COPY_TO_SIDE = 'Copy to Side';
 }

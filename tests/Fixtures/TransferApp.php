@@ -2,30 +2,41 @@
 
 namespace Tests\Fixtures;
 
+use App\Commands\FileCommands;
+use App\Folders\Alterations\Alteration;
 use App\Folders\Deletion\Task as DeletionTask;
 use App\Folders\Row;
 use App\Folders\Settings;
 use App\Folders\Side;
 use App\Folders\Transfers\Action;
 use App\Folders\Transfers\Task;
+use App\Gigs\AlterItem;
 use App\Gigs\CompareContents;
 use App\Gigs\DeleteItem;
 use App\Gigs\ReadFolder;
 use App\Gigs\RemoveEmptyFolders;
 use App\Gigs\TransferItem;
+use App\Gigs\WriteReport;
 use App\Sessions\AppSettings;
 use App\Sessions\FolderSettings;
 use App\Sessions\Session;
 use App\Sessions\Sessions;
+use App\Text\Reporting\Order;
+use App\Workspace\Alterations;
 use App\Workspace\ContentCompare;
 use App\Workspace\DeletionRun;
 use App\Workspace\Deletions;
+use App\Workspace\FileReports;
 use App\Workspace\FolderComparison;
 use App\Workspace\FolderReader;
+use App\Workspace\FolderTransfers;
+use App\Workspace\OutsideApps;
+use App\Workspace\Synchronizations;
 use App\Workspace\Tab;
 use App\Workspace\TransferRun;
 use App\Workspace\Transfers;
 use App\Workspace\Workspace;
+use DateTimeZone;
 use RuntimeException;
 
 /**
@@ -63,6 +74,19 @@ class TransferApp
 
     public readonly AppSettings $settings;
 
+    /** The commands on the selected files. */
+    public readonly FileCommands $files;
+
+    /** The user who fills in their forms. */
+    public readonly AnsweredFolderQuestion $asks;
+
+    public readonly AnsweredQuestions $questions;
+
+    public readonly HeldClipboard $clipboard;
+
+    /** Is given what is to be opened outside, and opens nothing. */
+    public readonly KeptPool $opened;
+
     private readonly FolderReader $reader;
 
     public function __construct()
@@ -89,6 +113,24 @@ class TransferApp
             $this->workspace, $settings, $this->deleteQuestion, $this->trash, $this->workers, $this->loop,
             fn (DeletionTask $task) => new DeleteItem($task),
             batchEvery: 0.0,
+        );
+        $this->asks = new AnsweredFolderQuestion;
+        $this->questions = new AnsweredQuestions;
+        $this->clipboard = new HeldClipboard;
+        $transfer = fn (Task $task) => new TransferItem($task);
+        $this->files = new FileCommands(
+            new Alterations($this->workspace, $this->asks, $this->workers, $this->loop, fn (Alteration $alteration) => new AlterItem($alteration), new DateTimeZone('America/New_York'), batchEvery: 0.0),
+            new FolderTransfers(
+                $this->workspace, $this->asks, $this->workers, $this->loop, $transfer,
+                fn (string $base, array $folders) => new RemoveEmptyFolders($base, $folders), batchEvery: 0.0,
+            ),
+            new Synchronizations(
+                $this->workspace, $settings, $this->asks, $this->trash, $this->workers, $this->loop, $transfer,
+                fn (DeletionTask $task) => new DeleteItem($task), batchEvery: 0.0,
+            ),
+            new FileReports($this->workspace, $this->asks, $this->questions, $this->workers, $this->loop, fn (Order $order) => new WriteReport($order)),
+            new OutsideApps($this->workspace, $this->asks, $this->opened = new KeptPool($this->loop), $this->loop),
+            $this->asks, $this->clipboard,
         );
         $this->reader = new FolderReader($this->workspace, $this->readers, $this->loop, fn (string $path, Settings $settings) => new ReadFolder($path, $settings), tellEvery: 0.0);
     }

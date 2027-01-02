@@ -12,11 +12,12 @@ namespace App\Text\Saving;
 class FileWriter
 {
     /**
+     * @param  string|iterable<string>  $bytes  All at once or a piece at a time.
      * @return FileStamp The stamp of the file as it now is.
      *
      * @throws SaveFailed
      */
-    public static function write(string $path, string $bytes): FileStamp
+    public static function write(string $path, string|iterable $bytes): FileStamp
     {
         $target = self::target($path);
 
@@ -71,7 +72,7 @@ class FileWriter
     /**
      * Write the temporary file, with the permissions of the target when there is one.
      */
-    private static function fill(string $temporary, string $target, string $bytes): bool
+    private static function fill(string $temporary, string $target, string|iterable $bytes): bool
     {
         clearstatcache(true, $target);
 
@@ -87,7 +88,13 @@ class FileWriter
             return false;
         }
 
-        $isWritten = @fwrite($file, $bytes) === strlen($bytes) && fflush($file);
+        $isWritten = true;
+
+        foreach (is_string($bytes) ? [$bytes] : $bytes as $piece) {
+            $isWritten = $isWritten && @fwrite($file, $piece) === strlen($piece);
+        }
+
+        $isWritten = fflush($file) && $isWritten;
 
         // Not every disk can say that the bytes have arrived, so the answer decides nothing.
         @fsync($file);

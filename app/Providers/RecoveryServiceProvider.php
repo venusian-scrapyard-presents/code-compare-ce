@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Text\Keeping\PrivateCopy;
 use App\Text\Recovery\RecordStore;
 use App\Workspace\Questions;
 use App\Workspace\RecordKeeper;
@@ -38,6 +39,7 @@ class RecoveryServiceProvider extends ServiceProvider
         $this->app['signals']->listen('bootstrapped: '.ProvisionDatabase::class, function (): void {
             $this->app->make(UnsavedText::class)->onDiscard($this->app->make(RecordKeeper::class)->discarded(...));
             $this->app->make(Recovery::class)->start();
+            PrivateCopy::sweep(time());
         });
     }
 }

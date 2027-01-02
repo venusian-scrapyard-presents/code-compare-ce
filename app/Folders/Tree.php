@@ -399,6 +399,40 @@ class Tree
     }
 
     /**
+     * Have rows, with all that is beneath them, count as the same, or as what they are again. A row keeps this for
+     * as long as it is in the tree.
+     *
+     * @param  iterable<Row>  $rows
+     */
+    public function ignore(iterable $rows, bool $isIgnored): void
+    {
+        foreach ($rows as $row) {
+            $row->isMarkedIgnored = $isIgnored;
+        }
+
+        $this->addUpBeneath($this->root);
+        $this->visibleRows->forget();
+    }
+
+    /**
+     * The row at a path beneath the base folder of a side, as far as its folders are read.
+     */
+    public function at(string $path, Side $side): ?Row
+    {
+        $row = $this->root;
+
+        foreach (explode('/', $path) as $name) {
+            $row = array_find($row->children, fn (Row $child) => $child->entry($side)?->name === $name);
+
+            if (is_null($row)) {
+                return null;
+            }
+        }
+
+        return $row;
+    }
+
+    /**
      * Put the result of comparing contents on a row, and tell whether it was taken. It is not when the
      * row has gone, has no two files, or no longer holds the pair that was compared.
      *
@@ -730,9 +764,11 @@ class Tree
 
     private function statusOf(Row $row): Status
     {
-        return $row->isExcluded()
-            ? Status::NONE
-            : Status::ofPair($row->pair, $row->contentResult, $this->quickTests);
+        return match (true) {
+            $row->isExcluded() => Status::NONE,
+            $row->isIgnored() => Status::SAME,
+            default => Status::ofPair($row->pair, $row->contentResult, $this->quickTests),
+        };
     }
 
     /**

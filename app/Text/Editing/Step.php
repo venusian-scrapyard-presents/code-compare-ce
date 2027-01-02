@@ -10,7 +10,7 @@ use App\Text\Side;
  */
 class Step
 {
-    /** @var list<Change> */
+    /** @var list<Undoable> */
     public private(set) array $changes = [];
 
     public private(set) mixed $before = null;
@@ -39,10 +39,12 @@ class Step
     /**
      * @param  array{int, int}  $revisions  The revision of the left and the right text after the change.
      */
-    public function add(Change $change, array $revisions): void
+    public function add(Undoable $change, array $revisions): void
     {
         $last = array_key_last($this->changes);
-        $joined = is_null($last) ? null : $this->changes[$last]->with($change);
+        $joined = ! is_null($last) && $this->changes[$last] instanceof Change && $change instanceof Change
+            ? $this->changes[$last]->with($change)
+            : null;
 
         if (is_null($joined)) {
             $this->changes[] = $change;

@@ -1,18 +1,22 @@
 <?php
 
+use App\Drawing\Expander;
 use App\Drawing\FolderLayout;
 use App\Drawing\FolderPainter;
 use App\Drawing\FolderScene;
 use App\Drawing\Format;
 use App\Drawing\Palette;
+use App\Folders\ContentResult;
 use App\Folders\ReadError;
 use App\Folders\Row;
 use App\Folders\Selection;
 use App\Folders\Side;
+use App\Folders\SortOrder;
 use App\Sessions\Columns;
 use Surface\Contracts\Drawing\Commands\Rect;
 use Surface\Contracts\Toolkits\UI\CanvasTooltip;
 use Surface\Drawing\CommandDump;
+use Tests\Fixtures\DrawnTexts;
 use Tests\Fixtures\FixedLine;
 use Tests\Fixtures\MemoryFolders;
 
@@ -143,4 +147,33 @@ it('has tooltips only where cells show, and never two over each other', function
     }
 
     expect($tooltips)->toHaveCount(11 * 6);
+});
+
+it('tints the pane that a dragged folder is over', function (Side $side, string $pane) {
+    $color = sprintf('%08X', new Palette(require dirname(__DIR__, 3).'/config/colors.php')->color('drop'));
+    $lines = preg_grep("/{$color}/i", explode("\n", ($this->dump)($this->painter->draw(($this->scene)(0.0, dropSide: $side)))));
+
+    expect($lines)->toHaveCount(1)
+        ->and(array_last($lines))->toContain($pane)
+        ->and(($this->dump)($this->painter->draw(($this->scene)())))->not->toMatch("/{$color}/i");
+})->with([[Side::LEFT, '0 22 500 200'], [Side::RIGHT, '526 22 500 200']]);
+
+it('writes what a pane says in place of rows, in that pane', function () {
+    $texts = DrawnTexts::in($this->painter->draw(new FolderScene(new FolderLayout(1026.0, 222.0), new SortOrder, messages: [null, 'Drop a folder here'])));
+    $said = array_values(array_filter($texts, fn (array $text) => $text[0] === 'Drop a folder here'));
+
+    // 180 points of text in the middle of the 500 that begin at 526.
+    expect($said)->toHaveCount(1)->and($said[0][1])->toBe(686.0);
+});
+
+it('draws the result of a comparison and the expander of a folder in their rows', function () {
+    $this->tree = new MemoryFolders(['src' => ['a' => '1'], 'b' => '1'], ['src' => ['a' => '1'], 'b' => '1'])->readTree();
+    $this->selection = new Selection($this->tree);
+    $strokes = fn () => preg_match_all('/^\s*stroke /m', ($this->dump)($this->painter->draw(($this->scene)(), whole: true)));
+    $before = $strokes();
+    $this->tree->record(MemoryFolders::row($this->tree, 'b'), ContentResult::BINARY_DIFFERENT);
+
+    // The two strokes of the sign for a difference come on top.
+    expect($strokes())->toBe($before + 2)
+        ->and(($this->scene)()->rows[0]->left->expander)->toBe(Expander::CLOSED);
 });

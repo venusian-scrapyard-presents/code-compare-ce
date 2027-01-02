@@ -17,7 +17,7 @@ class TransferRun extends ShownRun
 
     public function name(): string
     {
-        return "{$this->action()->title()} to ".ucfirst($this->run->plan->to->word());
+        return "{$this->action()->title()} to {$this->run->plan->destination()}";
     }
 
     public function action(): Action

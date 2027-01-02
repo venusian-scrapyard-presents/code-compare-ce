@@ -3,7 +3,6 @@
 namespace App\Workspace;
 
 use App\Folders\Deletion\Plan;
-use App\Folders\Row;
 use App\Folders\Side;
 use Voyager\Contracts\IOPools\Loop as LoopInterface;
 
@@ -64,15 +63,7 @@ class DeletionCounter extends Counter
 
     protected function begin(): void
     {
-        $tree = $this->comparison->tree;
-        $rows = $this->comparison->selection->rows();
-        $tree->readAgain(array_map(fn (Row $row) => $row->parent, $rows));
-        $tree->refresh($rows);
-        $this->awaitFolders();
-
-        if ($this->canCount()) {
-            $this->countOn();
-        }
+        $this->readAgainFirst();
     }
 
     protected function canCount(): bool

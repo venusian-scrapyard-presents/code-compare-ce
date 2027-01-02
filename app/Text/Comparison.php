@@ -3,6 +3,7 @@
 namespace App\Text;
 
 use App\Text\Alignment\Block;
+use App\Text\Alignment\BlockKind;
 use App\Text\Alignment\Input;
 use Countable;
 use Generator;
@@ -16,8 +17,7 @@ use OutOfRangeException;
  */
 class Comparison implements Countable
 {
-    /** @var list<Row> */
-    private array $rows = [];
+    private RowRuns $rows;
 
     private bool $isComplete = false;
 
@@ -25,7 +25,14 @@ class Comparison implements Countable
         public readonly Document $left,
         public readonly Document $right,
         public readonly Settings $settings = new Settings,
-    ) {}
+    ) {
+        $this->rows = new RowRuns;
+    }
+
+    public function __clone()
+    {
+        $this->rows = clone $this->rows;
+    }
 
     /**
      * Align and compare two documents to the end.
@@ -54,7 +61,18 @@ class Comparison implements Countable
     }
 
     /**
-     * Align the documents and compare each row, a block of rows at a time. After each block the
+     * Two documents with the rows that were found for them already, by a worker that had the same two.
+     */
+    public static function fromRuns(Document $left, Document $right, Settings $settings, RowRuns $rows): self
+    {
+        $comparison = new self($left, $right, $settings);
+        [$comparison->rows, $comparison->isComplete] = [$rows, true];
+
+        return $comparison;
+    }
+
+    /**
+     * Align the documents and compare each row, a block of rows at a time. After each block, and now and then within a long one, the
      * number of rows so far is handed over, so a caller can show them, and stops the work by not
      * asking for more.
      *
@@ -62,28 +80,46 @@ class Comparison implements Countable
      */
     public function build(): Generator
     {
-        yield from $this->take($this->settings->alignment->aligner()->align(Input::of($this->left, $this->right, $this->settings)));
+        // Where both begin with the very same lines, every way of aligning pairs those.
+        $shared = $this->left->sharedStart($this->right);
+
+        yield from $this->take($this->settings->alignment->aligner()->align(Input::of($this->left, $this->right, $this->settings, $shared)), $shared);
     }
 
     /**
      * @param  iterable<Block>  $blocks
+     * @param  int  $shared  How many of the first lines are the same on both sides, and not in the blocks.
      * @return Generator<int, int>
      */
-    private function take(iterable $blocks): Generator
+    private function take(iterable $blocks, int $shared = 0): Generator
     {
-        $this->rows = [];
+        $this->rows = new RowRuns;
         $this->isComplete = false;
 
         $comparer = new LineComparer($this->settings);
-        $left = $this->left->lines();
-        $right = $this->right->lines();
+
+        if ($shared > 0) {
+            $this->rows->add(0, 0, LineResult::SAME, $shared);
+
+            yield count($this->rows);
+        }
 
         foreach ($blocks as $block) {
-            foreach ($block->rows() as [$leftLine, $rightLine]) {
-                $this->rows[] = new Row($leftLine, $rightLine, $comparer->compare(
-                    is_null($leftLine) ? null : $left[$leftLine],
-                    is_null($rightLine) ? null : $right[$rightLine],
+            $left = $block->kind === BlockKind::RIGHT_ONLY ? null : $block->left + $shared;
+            $right = $block->kind === BlockKind::LEFT_ONLY ? null : $block->right + $shared;
+
+            for ($offset = 0; $offset < $block->count; $offset++) {
+                $leftLine = is_null($left) ? null : $left + $offset;
+                $rightLine = is_null($right) ? null : $right + $offset;
+
+                $this->rows->add($leftLine, $rightLine, $comparer->compare(
+                    is_null($leftLine) ? null : $this->left->line($leftLine),
+                    is_null($rightLine) ? null : $this->right->line($rightLine),
                 ));
+
+                if ($offset % 16_384 === 16_383 && $offset + 1 < $block->count) {
+                    yield count($this->rows);
+                }
             }
 
             yield count($this->rows);
@@ -107,7 +143,7 @@ class Comparison implements Countable
 
     public function row(int $index): Row
     {
-        return $this->rows[$index] ?? throw new OutOfRangeException('There is no row '.($index + 1).'.');
+        return $this->rows->row($index) ?? throw new OutOfRangeException('There is no row '.($index + 1).'.');
     }
 
     /**
@@ -117,7 +153,23 @@ class Comparison implements Countable
      */
     public function rows(int $from = 0, ?int $count = null): array
     {
-        return array_slice($this->rows, $from, $count);
+        $rows = [];
+
+        foreach ($this->rows->runs($from, $count) as [, $length, $left, $right, $result]) {
+            for ($place = 0; $place < $length; $place++) {
+                $rows[] = new Row(is_null($left) ? null : $left + $place, is_null($right) ? null : $right + $place, $result);
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The rows as runs, to go over many of them at once.
+     */
+    public function runs(): RowRuns
+    {
+        return $this->rows;
     }
 
     /**
@@ -131,7 +183,17 @@ class Comparison implements Countable
             throw new OutOfRangeException('There are no rows '.($from + 1).' to '.($from + $count).'.');
         }
 
-        array_splice($this->rows, $from, $count, $rows);
+        $this->rows->splice($from, $count, $rows);
+    }
+
+    /**
+     * Give any number of rows another result at once. The rows keep their lines.
+     *
+     * @param  array<int, LineResult>  $results  By the number of the row, in rising order.
+     */
+    public function judge(array $results): void
+    {
+        $this->rows = $this->rows->judged($results);
     }
 
     /**
@@ -143,15 +205,24 @@ class Comparison implements Countable
             return;
         }
 
-        for ($index = $from, $end = count($this->rows); $index < $end; $index++) {
-            $row = $this->rows[$index];
+        $this->rows->shift($from, $left, $right);
+    }
 
-            $this->rows[$index] = new Row(
-                is_null($row->left) ? null : $row->left + $left,
-                is_null($row->right) ? null : $row->right + $right,
-                $row->result,
-            );
-        }
+    /**
+     * Add rows that a worker found meanwhile below those that are there.
+     */
+    public function grow(RowRuns $rows): void
+    {
+        $this->rows->addAll($rows);
+    }
+
+    /**
+     * Have whoever takes this over from a worker keep both texts.
+     */
+    public function giveAway(): void
+    {
+        $this->left->giveAway();
+        $this->right->giveAway();
     }
 
     public function document(Side $side): Document
@@ -164,31 +235,7 @@ class Comparison implements Countable
      */
     public function rowOf(Side $side, int $line): int
     {
-        $low = 0;
-        $high = count($this->rows) - 1;
-
-        while ($low <= $high) {
-            $middle = intdiv($low + $high, 2);
-            $row = $middle;
-
-            while ($row <= $high && ! $this->rows[$row]->has($side)) {
-                $row++;
-            }
-
-            $found = $row <= $high ? $this->rows[$row]->line($side) : null;
-
-            if ($found === $line) {
-                return $row;
-            }
-
-            if (is_null($found) || $found > $line) {
-                $high = $middle - 1;
-            } else {
-                $low = $row + 1;
-            }
-        }
-
-        throw new OutOfRangeException("There is no row with line {$line}.");
+        return $this->rows->rowOf($side, $line) ?? throw new OutOfRangeException("There is no row with line {$line}.");
     }
 
     /**
@@ -196,9 +243,9 @@ class Comparison implements Countable
      */
     public function lineFrom(Side $side, int $row): int
     {
-        for ($end = count($this->rows); $row < $end; $row++) {
-            if ($this->rows[$row]->has($side)) {
-                return $this->rows[$row]->line($side);
+        foreach ($this->rows->runs($row) as [, , $left, $right]) {
+            if (! is_null($line = $side === Side::LEFT ? $left : $right)) {
+                return $line;
             }
         }
 
@@ -212,21 +259,47 @@ class Comparison implements Countable
      */
     public function sectionAt(int $row, bool $ignoringUnimportant = false): ?RowRange
     {
-        if (! $this->differs($this->row($row), $ignoringUnimportant)) {
+        if (! self::isDifference($this->row($row)->result, $ignoringUnimportant)) {
             return null;
         }
 
         $from = $end = $row;
 
-        while ($from > 0 && $this->differs($this->rows[$from - 1], $ignoringUnimportant)) {
-            $from--;
+        foreach ($this->rows->runsAbove($row) as [$at, , , , $result]) {
+            if (! self::isDifference($result, $ignoringUnimportant)) {
+                break;
+            }
+
+            $from = $at;
         }
 
-        while ($end + 1 < count($this->rows) && $this->differs($this->rows[$end + 1], $ignoringUnimportant)) {
-            $end++;
+        foreach ($this->rows->runs($row) as [$at, $count, , , $result]) {
+            if (! self::isDifference($result, $ignoringUnimportant)) {
+                break;
+            }
+
+            $end = $at + $count - 1;
         }
 
         return new RowRange($from, $end - $from + 1);
+    }
+
+    /**
+     * The next row below a row that is a difference, or the one above it for -1, or null when there is none.
+     *
+     * @param  bool  $ignoringUnimportant  As for `sections()`.
+     */
+    public function nextDifference(int $row, int $direction, bool $ignoringUnimportant = false): ?int
+    {
+        $runs = $direction > 0 ? $this->rows->runs(max(0, $row + 1)) : $this->rows->runsAbove($row - 1);
+
+        foreach ($runs as [$at, $count, , , $result]) {
+            if (self::isDifference($result, $ignoringUnimportant)) {
+                return $direction > 0 ? $at : $at + $count - 1;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -240,8 +313,8 @@ class Comparison implements Countable
         $sections = 0;
         $inside = false;
 
-        foreach ($this->rows as $row) {
-            $differs = $this->differs($row, $ignoringUnimportant);
+        foreach ($this->rows->runs() as [, , , , $result]) {
+            $differs = self::isDifference($result, $ignoringUnimportant);
 
             $sections += $differs && ! $inside ? 1 : 0;
             $inside = $differs;
@@ -250,10 +323,13 @@ class Comparison implements Countable
         return $sections;
     }
 
-    private function differs(Row $row, bool $ignoringUnimportant): bool
+    /**
+     * Whether a row with a result is a difference.
+     */
+    public static function isDifference(LineResult $result, bool $ignoringUnimportant): bool
     {
-        return $row->result === LineResult::IMPORTANT
-            || (! $ignoringUnimportant && ($row->result === LineResult::UNIMPORTANT || $row->result === LineResult::REPLACED));
+        return $result === LineResult::IMPORTANT
+            || (! $ignoringUnimportant && ($result === LineResult::UNIMPORTANT || $result === LineResult::REPLACED));
     }
 
     /**
@@ -275,21 +351,20 @@ class Comparison implements Countable
      */
     public function strongest(int $from = 0, ?int $count = null, ?Side $side = null): LineResult
     {
-        $end = min(count($this->rows), is_null($count) ? count($this->rows) : $from + $count);
+        $end = is_null($count) ? count($this->rows) : $from + $count;
+        $from = max(0, $from);
         $strongest = LineResult::SAME;
 
-        for ($index = max(0, $from); $index < $end; $index++) {
-            $row = $this->rows[$index];
-
-            if (! is_null($side) && ! $row->has($side)) {
+        foreach ($this->rows->runs($from, max(0, $end - $from)) as [, , $left, $right, $result]) {
+            if (! is_null($side) && is_null($side === Side::LEFT ? $left : $right)) {
                 continue;
             }
 
-            if ($row->result === LineResult::IMPORTANT) {
+            if ($result === LineResult::IMPORTANT) {
                 return LineResult::IMPORTANT;
             }
 
-            if ($row->result === LineResult::UNIMPORTANT || $row->result === LineResult::REPLACED) {
+            if ($result === LineResult::UNIMPORTANT || $result === LineResult::REPLACED) {
                 $strongest = LineResult::UNIMPORTANT;
             }
         }

@@ -11,7 +11,7 @@ sources:
     title: venusian/topside 0.12 (source and .okf)
   - id: framework
     resource: ../../vendor/venusian/framework/src/Voyager
-    title: venusian/framework 0.12.0 (worker pools, gigs, sketches, models)
+    title: venusian/framework 0.12.2 (worker pools, gigs, sketches, models)
 ---
 
 # What is being built
@@ -42,12 +42,13 @@ This page says how the app is shaped to do it. What each view does is in the pag
 
 | Layer | Namespace | Holds | May import |
 |---|---|---|---|
-| Domain | `App\Folders`, `App\Text`, `App\Sessions` | The engines and their data: plain classes and enums | The framework's support classes only |
+| Domain | `App\Folders`, `App\Text`, `App\Sessions` | The engines and their data: plain classes and enums | Each other, though `App\Text` imports neither; the framework's contracts for the loop and the worker pools; for `App\Sessions`, its models |
 | Work | `App\Gigs` | Gigs that run a piece of domain work in a worker | Domain |
+| Workspace | `App\Workspace` | Open tabs, the active tab, what a command acts on, the runs of the tabs | Domain, Work, the loop's contracts |
 | Commands | `App\Commands` | Every user action as a named command | Domain, Workspace |
-| Workspace | `App\Workspace` | Open tabs, the active tab, what a command acts on | Domain, Sessions |
 | Drawing | `App\Drawing` | Canvas sheets and row painters | Domain (read only), Topside drawing and fonts |
-| Views | `resources/views`, `resources/components` | Sharp templates and their state | Everything above |
+| Window | `App\Window` | What the workspace and the commands need of a window: menus, questions, dialogs, clipboard, trash, appearance | Everything above, Topside |
+| Views | `App\Views`, `resources/views`, `resources/components` | Sharp templates and their state, and what they share | Everything above |
 | Shell | `App\Providers`, `App\Main\Controllers`, `routes/`, `config/` | Wiring | Everything above |
 
 A lower layer never imports a higher one.
@@ -79,6 +80,7 @@ Every action is a command: an id (`folders.compare-contents`), a title, a shortc
 | `Folders\Tree` | The paired tree, and the flat list of visible rows the view draws |
 | `Folders\Filters` | Display filter and name filter |
 | `Folders\Selection` | Selected rows, per side |
+| `Folders\Transfers`, `Deletion`, `Alterations`, `Sync` | What changes the disk: copying and moving, deleting, renaming and the like, making two sides alike. Each is a plan the user agrees to, carried out by a run |
 
 The tree is the model. The view draws its visible rows and nothing else, so a very large tree costs what is on screen. More is in [the folder engine](/engines/folders.md).
 
@@ -96,15 +98,17 @@ More is in [content comparison](/engines/content-comparison.md).
 | Piece | Does |
 |---|---|
 | `Text\Document` | A file as lines: encoding found and kept, line endings kept, edits applied |
+| `Text\Keeping` | Where the lines are: a private copy of the text, blocks of it read on demand, and the ranges edits make |
 | `Text\Importance` | Which characters count |
 | `Text\Alignment\*` | One class per mode: standard, patience, Myers, unaligned, behind one interface |
 | `Text\Inline` | Differences inside a pair of lines, by character and by word |
-| `Text\Comparison` | The list of rows both panes share, each with its state |
+| `Text\Comparison` | The rows both panes share, each with its state, held as runs |
 | `Text\Editing\History` | One undo history for both sides, alignment changes included |
 | `Text\Editing\CopyAcross` | Copy to the other side, row by row |
 | `Text\Saving` | Writes a side back in its encoding and line endings |
+| `Text\Reporting` | Writes what differs between pairs of files to a web page or a text file |
 
-- Aligning two files runs in a worker when they are large; typing never re-aligns, and only the edited rows are compared again, at once.
+- Aligning two files runs in a worker, which hands rows over as it finds them; typing never re-aligns, and only the edited rows are compared again, at once.
 - A text comparison opened from a folder row reports its result back to that row.
 
 More is in [text documents](/engines/text-documents.md), [text alignment](/engines/text-alignment.md) and [text editing](/engines/text-editing.md).
@@ -119,7 +123,7 @@ More is in [text documents](/engines/text-documents.md), [text alignment](/engin
 
 # Storage
 
-- SQLite through the framework's models (`use_database` on): remembered sessions (kind, both paths, settings, last opened) and app settings (the last compare method, the appearance, home's divider, whether backups are kept).
+- SQLite through the framework's models (`use_database` on): remembered sessions (kind, both paths, settings, last opened) and app settings (the last compare method, the appearance, where the window was left, home's divider, whether a deletion goes to the trash, whether backups are kept).
 - Comparison results are never stored; a session re-reads its folders when opened.
 
 # Tests and sketches
@@ -146,6 +150,7 @@ No test in this app opens a window.
 | D7 | A save writes a temporary file beside the target and renames it over, keeping the file's encoding, line endings and permissions | Common practice: the file is never half written |
 | D8 | Sessions live in SQLite | The framework's way |
 | D9 | AppKit is the toolkit the walk is proven on; GTK 4 follows, for Linux | macOS is where the app is used first |
+| D10 | There is no limit to the length of a text file that is opened | Lines are read on demand and rows are runs, so memory does not go by the length |
 
 # Rules that guard an answer or the user's work
 
@@ -163,7 +168,7 @@ Left for later, because they change how the app looks or feels: mirroring the le
 
 # Outside 0.12.0
 
-Three-way merge, folder sync, remote and archive locations, reports and printing, table, hex and picture comparison, grammar editing, source control commands, a second window.
+Three-way merge, remote and archive locations, printing, table, hex and picture comparison, grammar editing, source control commands, a second window.
 
 [^topside]: venusian/topside 0.12 (source and .okf)
-[^framework]: venusian/framework 0.12.0 (worker pools, gigs, sketches, models)
+[^framework]: venusian/framework 0.12.2 (worker pools, gigs, sketches, models)

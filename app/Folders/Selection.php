@@ -71,6 +71,14 @@ class Selection
     }
 
     /**
+     * Add a row on a side, with nothing of what a click on it does besides.
+     */
+    public function add(Row $row, Side $side): void
+    {
+        $this->put($row, ($this->selected[$row->id] ?? 0) | $this->sides($side));
+    }
+
+    /**
      * Begin a group at a row and side, beside what is selected: the row is added, or removed when it was
      * selected. A swipe that goes on from here adds or removes the rows it passes in the same way.
      */

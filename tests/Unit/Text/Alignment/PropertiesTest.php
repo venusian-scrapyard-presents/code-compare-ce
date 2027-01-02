@@ -154,7 +154,7 @@ it('gives numbers to key texts by the text, so lines whose hashes collide do not
 });
 
 it('tells key texts apart that are numbers written differently', function () {
-    $input = Input::ofTexts(['10', '1e1', '010', ' 10'], ['10.0', '10']);
+    $input = Input::ofTexts(['10', '1e1', '010', ' 10'], ['10.0', '10'])->reachEnd();
 
     expect($input->left->ids)->toBe([0, 1, 2, 0])
         ->and($input->right->ids)->toBe([3, 0]);

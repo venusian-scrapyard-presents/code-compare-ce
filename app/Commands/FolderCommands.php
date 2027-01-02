@@ -41,13 +41,12 @@ class FolderCommands
 
     /**
      * The ids in a row's context menu, in their order. A line is drawn between the lists. The order is
-     * fixed, so that the hand finds each item where it was: what the app does not do yet has its place too, and
-     * cannot be chosen.
+     * fixed, so that the hand finds each item where it was.
      *
      * @param  FolderComparison|null  $folders  The comparison the menu is for. It then has only the commands
      *                                          that copy and move away from a side that is selected, and
      *                                          those on folders only when a folder is selected.
-     * @return list<list<string>>
+     * @return list<list<string|Submenu>>
      */
     public static function contextMenu(?FolderComparison $folders = null): array
     {
@@ -57,14 +56,14 @@ class FolderCommands
 
         return [
             ...($hasFolder ? [['folders.open-folder', 'folders.close-folder', 'folders.open-subfolders', 'folders.close-subfolders']] : []),
-            ['folders.open-row', 'folders.open-with', 'folders.compare-to'],
+            ['folders.open-row', FileCommands::openWith(), 'folders.compare-to'],
             [
                 'folders.compare-contents', ...$transfers(Action::COPY), ...$transfers(Action::MOVE),
                 'folders.copy-to-folder', 'folders.move-to-folder', 'folders.delete', 'folders.rename', 'folders.attributes',
                 'folders.touch', 'folders.exclude', 'folders.new-folder', 'folders.copy-filename', 'folders.ignored',
                 'folders.refresh-selection', 'folders.file-compare-report',
             ],
-            ['folders.synchronize'],
+            [FileCommands::synchronize()],
         ];
     }
 
@@ -102,10 +101,11 @@ class FolderCommands
      */
     private static function showing(): array
     {
-        $filter = fn (string $id, string $title, DisplayFilter $filter, string $shortcut) => new Command(
+        $filter = fn (string $id, string $title, DisplayFilter $filter, ?string $shortcut = null) => new Command(
             id: $id,
             title: $title,
-            group: Group::VIEW,
+            // Those without keys are in the menu of the button Diffs.
+            group: is_null($shortcut) ? null : Group::VIEW,
             run: fn (Workspace $workspace) => self::show($workspace, display: $filter),
             shortcut: $shortcut,
             tab: TabKind::FOLDERS,
@@ -125,6 +125,15 @@ class FolderCommands
             $filter('folders.show-all', 'Show All', DisplayFilter::ALL, 'Primary+1'),
             $filter('folders.show-differences', 'Show Differences', DisplayFilter::DIFFERENCES, 'Primary+2'),
             $filter('folders.show-same', 'Show Same', DisplayFilter::SAME, 'Primary+3'),
+            $filter('folders.show-differences-no-orphans', 'Show Differences but No Orphans', DisplayFilter::DIFFERENCES_NO_ORPHANS),
+            $filter('folders.show-no-orphans', 'Show No Orphans', DisplayFilter::NO_ORPHANS),
+            $filter('folders.show-orphans', 'Show Orphans', DisplayFilter::ORPHANS),
+            $filter('folders.show-left-newer', 'Show Left Newer', DisplayFilter::LEFT_NEWER),
+            $filter('folders.show-left-newer-orphans', 'Show Left Newer and Left Orphans', DisplayFilter::LEFT_NEWER_AND_ORPHANS),
+            $filter('folders.show-left-orphans', 'Show Left Orphans', DisplayFilter::LEFT_ORPHANS),
+            $filter('folders.show-right-newer', 'Show Right Newer', DisplayFilter::RIGHT_NEWER),
+            $filter('folders.show-right-newer-orphans', 'Show Right Newer and Right Orphans', DisplayFilter::RIGHT_NEWER_AND_ORPHANS),
+            $filter('folders.show-right-orphans', 'Show Right Orphans', DisplayFilter::RIGHT_ORPHANS),
             new Command(
                 id: 'folders.ignore-unimportant',
                 title: 'Ignore Unimportant Differences',
@@ -307,10 +316,7 @@ class FolderCommands
 
     private static function swap(Workspace $workspace): void
     {
-        $session = $workspace->folders()->session;
-        $swapped = Session::folders($session->right, $session->left, $session->settings);
-
-        $workspace->changeSession($workspace->active, $swapped->with(name: $session->name));
+        $workspace->changeSession($workspace->active, $workspace->folders()->session->swapped());
     }
 
     /**
@@ -323,7 +329,7 @@ class FolderCommands
         $opened = self::openable($tab->content);
 
         match (true) {
-            $opened instanceof Session => $workspace->start($opened),
+            $opened instanceof Session => $workspace->start($workspace->textSession($opened->left, $opened->right)),
             $opened->isFolder() => new FolderBrowser($workspace, $tab)->toggle($opened),
             default => $workspace->openRow($tab, $opened),
         };

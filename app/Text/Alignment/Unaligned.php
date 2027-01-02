@@ -14,8 +14,9 @@ class Unaligned implements Aligner
 {
     public function align(Input $input): Generator
     {
-        $windows = new Windows($input, new GapFiller($input, new Closeness($input, bySimilarity: false)), 1);
-
-        yield from FastPath::walk($input, $windows->align(...));
+        yield from Standard::inParts(
+            $input,
+            fn (Input $part) => new Windows($part, new GapFiller($part, new Closeness($part, bySimilarity: false)), 1),
+        );
     }
 }

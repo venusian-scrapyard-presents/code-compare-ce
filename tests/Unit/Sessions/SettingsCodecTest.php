@@ -63,7 +63,7 @@ it('takes the default for a setting that is missing, unknown or not usable', fun
     'nothing stored' => [[]],
     'a setting of another version' => [['theme' => 'dark']],
     'a value of another type' => [['comparison' => ['timeTolerance' => 'two', 'compareSizes' => 1], 'filters' => 'all']],
-    'a value that no longer exists' => [['filters' => ['display' => 'ORPHANS'], 'sort' => ['column' => null]]],
+    'a value that no longer exists' => [['filters' => ['display' => 'CONFLICTS'], 'sort' => ['column' => null]]],
     'a value out of range' => [['comparison' => ['timeTolerance' => -1]]],
 ]);
 

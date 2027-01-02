@@ -90,6 +90,14 @@ readonly class Session
         );
     }
 
+    /**
+     * A copy with the two sides exchanged.
+     */
+    public function swapped(): self
+    {
+        return new self($this->right, $this->left, $this->settings, $this->name, $this->openedAt);
+    }
+
     public function kind(): SessionKind
     {
         return $this->settings instanceof FolderSettings ? SessionKind::FOLDERS : SessionKind::TEXT;

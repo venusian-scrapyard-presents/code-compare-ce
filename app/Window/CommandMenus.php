@@ -3,9 +3,12 @@
 namespace App\Window;
 
 use App\Commands\Registry;
+use App\Commands\Submenu;
 use App\Workspace\ContentQuestion;
 use App\Workspace\DeleteQuestion;
+use App\Workspace\FolderQuestion;
 use App\Workspace\Questions;
+use App\Workspace\TextQuestion;
 use App\Workspace\TransferQuestion;
 use App\Workspace\Workspace;
 use Surface\Contracts\Toolkits\Mail\Menus\MenuItemClicked;
@@ -63,11 +66,10 @@ class CommandMenus
     /**
      * A context menu of commands, as they are now.
      *
-     * @param  list<list<string>>  $sections  The ids in their order. A line is drawn between the lists.
+     * @param  list<list<string|Submenu>>  $sections  The ids in their order. A line is drawn between the lists.
      */
     public function contextMenu(string $title, array $sections): Menu
     {
-        $commands = $this->app->make(Registry::class);
         $items = [];
 
         foreach ($sections as $section) {
@@ -75,15 +77,32 @@ class CommandMenus
                 $items[] = Separator::make();
             }
 
-            foreach ($section as $id) {
-                $command = $commands->get($id);
-                $title = $commands->title($id);
-                $item = is_null($command->checked) ? Item::make($title, $id) : Toggle::make($title, $id, $commands->isChecked($id));
-                $items[] = $item->shortcut($command->keys())->enabled($commands->isEnabled($id));
+            foreach ($section as $one) {
+                $items[] = $one instanceof Submenu ? $this->submenu($one) : $this->item($one);
             }
         }
 
         return Menu::make($title, ...$items);
+    }
+
+    /**
+     * An item that opens to show others. It can be opened when any of them can be chosen.
+     */
+    private function submenu(Submenu $submenu): Menu
+    {
+        $items = array_map($this->item(...), $submenu->ids);
+
+        return Menu::make($submenu->title, ...$items)->enabled(array_any($items, fn (Item|Toggle $item) => $item->enabled));
+    }
+
+    private function item(string $id): Item|Toggle
+    {
+        $commands = $this->app->make(Registry::class);
+        $command = $commands->get($id);
+        $title = $commands->title($id);
+        $item = is_null($command->checked) ? Item::make($title, $id) : Toggle::make($title, $id, $commands->isChecked($id));
+
+        return $item->shortcut($command->keys())->enabled($commands->isEnabled($id));
     }
 
     /**
@@ -98,7 +117,7 @@ class CommandMenus
             return false;
         }
 
-        $questions = [Questions::class, ContentQuestion::class, TransferQuestion::class, DeleteQuestion::class];
+        $questions = [Questions::class, ContentQuestion::class, TransferQuestion::class, DeleteQuestion::class, FolderQuestion::class, TextQuestion::class];
 
         if (! array_any($questions, fn (string $question) => $this->app->make($question)->isAsking())) {
             $commands->run($id);

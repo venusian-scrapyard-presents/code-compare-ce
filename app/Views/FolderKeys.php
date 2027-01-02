@@ -26,6 +26,12 @@ final class FolderKeys
             return KeyEffect::NOTHING;
         }
 
+        if ($command === TextCommand::CANCEL) {
+            $this->browser->leaveComparing();
+
+            return KeyEffect::NOTHING;
+        }
+
         // Home, End, Page Up and Page Down are scrolling to the system, and move the current row here.
         $extends = $command === TextCommand::SELECT;
 

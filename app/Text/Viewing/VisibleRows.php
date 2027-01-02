@@ -3,7 +3,6 @@
 namespace App\Text\Viewing;
 
 use App\Text\Comparison;
-use App\Text\LineResult;
 use Countable;
 
 /**
@@ -206,11 +205,42 @@ readonly class VisibleRows implements Countable
             $last = min($to, $stretch->from + $stretch->count - 1);
 
             if (! $stretch->isBar && $first <= $last) {
-                array_push($rows, ...range($first, $last));
+                $rows = $rows === [] ? range($first, $last) : [...$rows, ...range($first, $last)];
             }
         }
 
         return $rows;
+    }
+
+    /**
+     * The stretches of rows that are shown, each with its first row and how many it has.
+     *
+     * @return list<array{int, int}>
+     */
+    public function stretches(): array
+    {
+        return array_map(
+            fn (VisibleStretch $stretch) => [$stretch->from, $stretch->count],
+            array_values(array_filter($this->stretches, fn (VisibleStretch $stretch) => ! $stretch->isBar)),
+        );
+    }
+
+    /**
+     * Whether no row is hidden.
+     */
+    public function hasAll(): bool
+    {
+        return array_all($this->stretches, fn (VisibleStretch $stretch) => ! $stretch->isBar);
+    }
+
+    /**
+     * The next row that is shown below a row, or above it for -1. Null when there is none.
+     */
+    public function next(int $row, int $direction): ?int
+    {
+        $shown = $this->shownBefore($direction > 0 ? $row + 1 : $row) - ($direction > 0 ? 0 : 1);
+
+        return $shown < 0 || $shown >= $this->count() ? null : $this->rowAt($shown);
     }
 
     /**
@@ -235,10 +265,8 @@ readonly class VisibleRows implements Countable
         $from = 0;
         $was = null;
 
-        foreach ($comparison->rows() as $index => $row) {
-            $isDifference = $row->result === LineResult::IMPORTANT
-                || (! $ignoringUnimportant && ($row->result === LineResult::UNIMPORTANT || $row->result === LineResult::REPLACED));
-            $isShown = $isDifference ? $differences : $same;
+        foreach ($comparison->runs()->runs() as [$index, , , , $result]) {
+            $isShown = Comparison::isDifference($result, $ignoringUnimportant) ? $differences : $same;
 
             if ($isShown !== $was) {
                 if (! is_null($was)) {

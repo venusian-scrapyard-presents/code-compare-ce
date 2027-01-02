@@ -97,6 +97,14 @@ class HomeBrowser
     }
 
     /**
+     * Begin a text comparison whose files are chosen in it.
+     */
+    public function openEmptyText(): void
+    {
+        $this->open($this->workspace->textSession('', ''));
+    }
+
+    /**
      * Take what was dropped: two folders or two files to compare, or one folder for the left side.
      * Anything else is refused with a notice, for no part of a drop may be passed over in silence.
      *
@@ -110,7 +118,7 @@ class HomeBrowser
 
         match (true) {
             $areFolders && in_array(count($paths), [1, 2], true) => $this->open(Session::folders($paths[0], $paths[1] ?? '')),
-            $areFiles && count($paths) === 2 => $this->open(Session::text($paths[0], $paths[1])),
+            $areFiles && count($paths) === 2 => $this->open($this->workspace->textSession($paths[0], $paths[1])),
             default => $this->refuse('Drop two folders or two files to compare them, or one folder to begin with.'),
         };
     }

@@ -42,9 +42,11 @@ In `App\Text\Editing`:
 | `CopyAcross` | What copying rows to the other side does |
 | `Draft` | A stretch of rows being edited, and the change it comes to |
 | `Change`, `LineChange` | One stretch of rows and lines before and after. Applied and reverted as one operation |
+| `Rewriting` | Other text for any number of lines anywhere, made and reverted in one pass over the texts |
+| `Undoable` | What a step is made of: a `Change` or a `Rewriting` |
 | `Insertion` | The change of putting text in, and where the text then stands |
 | `Step`, `History` | One undo step; the steps of both sides in order, and which of them merge |
-| `LineMarks` | Which lines were edited, and which of those are in the file |
+| `LineMarks` | Which lines were edited, and which of those are in the file. It knows the lines edits put in and took out, and no others |
 | `EditedSide` | One side's file, revision, marks, and whether it can be edited |
 | `Words` | Words, symbols and characters for the word commands and for backspace |
 | `PendingAlignment`, `FoundAlignment` | Lines to align again, and what was found. Plain data both |
@@ -57,11 +59,11 @@ In `App\Text\Saving`:[^saving]
 | `PairSource` | Two paths, chosen encodings and settings. `read()` gives a `TextPair` |
 | `TextPair` | Two files read and compared, ready to edit. Plain data |
 | `TextFile`, `FileStamp`, `FileChange` | Where a side came from; its size and time then; none, changed or gone since |
-| `FileWriter` | Puts bytes at a path by a temporary file and a rename |
+| `FileWriter` | Puts bytes at a path by a temporary file and a rename, all at once or a piece at a time |
 | `SaveOutcome`, `SaveFailed` | What came of a save, the two questions included; a path that cannot be written, or a backup that cannot be |
 | `Backups` | Keeps a file as it was before a save replaced it: a folder for each file, with its newest few |
 
-`App\Text` gained, for this: `Document::splice()` (a stretch of lines replaced, endings included) and `settled()`, `split()` made public, `useEncoding()` and an encoding for `toBytes()`; `Comparison::fromBlocks()`, `shift()`, `document()`, `rowOf()`, `lineFrom()` and `sectionAt()`; `RowRange`; `Row::line()`; `Line::equals()`; `Side::other()`; two more reasons in `ReadOnlyDocument`.
+`App\Text` gained, for this: `Document::splice()` (a stretch of lines replaced, endings included), `rewrite()` (other text for lines anywhere) and `settled()`, `split()` made public, `useEncoding()` and an encoding for `toBytes()`; `Comparison::fromBlocks()`, `shift()`, `judge()`, `document()`, `rowOf()`, `lineFrom()` and `sectionAt()`; `RowRange`; `Row::line()`; `Line::equals()`; `Side::other()`; two more reasons in `ReadOnlyDocument`.
 
 # From a keystroke to a save
 
@@ -97,6 +99,7 @@ $editing->save(Side::RIGHT);                               // a SaveOutcome
 - **When a command returns, every row it changed has been compared.** `sections()`, `result()` and `strongest()` are true at once. Repaint once.
 - **A place on a gap** is given by its row, because a gap has no line. A row past the last is allowed and is typing past the end of the file. Everything a command gives back is a place in a line, except where it did nothing.
 - **Commands that work on lines take rows**: `copy`, `deleteRows`, `cutRows`, `indent`, `unindent`, `textOfRows`. They may be in separate groups. Give only visible ones; what a filter hides is not known here.
+- **Replacing** is `replace()` for one match, and `replaceAll($lines, $rewrite)` for lines of both sides in one step. Lines keep their rows. Where endings are mixed, a line that becomes empty goes the way of `indent()`, since the ending above it may change.
 - **Copy to the clipboard** is `text()` or `textOfRows()`; ask before `cut()` or `cutRows()`.
 - **After a copy across** the caret stays on the first copied row. If rows disappeared, that row number may now be another row, or one past the last.
 - **`attach()`** goes with the last command. When that changed nothing there is no step, and it does nothing.
@@ -150,11 +153,12 @@ $found = $pending->find();                          // the slow part: in a gig, 
 $editing->apply($found);                            // false when anything has changed since
 ```
 
-- `PendingAlignment` holds line texts, settings, the rows and a number. `FoundAlignment` holds blocks, settings, the rows and the same number. A gig needs nothing else and answers with nothing else.
+- `PendingAlignment` holds the two documents, or for a paste the texts of its lines, with settings, the rows and a number. `FoundAlignment` holds the rows that were found, compared already, or for a paste blocks, and the same number. A gig needs nothing else and answers with nothing else.
 - The number is the comparison's state. It counts every change of text or rows, undo and redo included, so a result is taken only when nothing at all has changed since it was asked for. The view keeps edits waiting while the work runs, or lets them through and loses that alignment. Saving does not count.
 - A paste's alignment becomes part of its step: one undo takes both back.
 - Recompare is `apply($editing->recomparison($settings)->find())`. It keeps edits, edit states and what is modified, and clears the history.
 - *Reload Files* is `reload($editing->source()->read())`, where the read can be a gig's. Both files are read and both sides lose their edits; ask about unsaved text first.
+- `new EditableComparison($pair, isGrowing: true)` is one whose rows are still being found. It can be shown, and refuses every edit.
 - Reloading one side is `applyReload($editing->sideReload($side)->read())`, and `sideReload($side, $file->readAs($encoding))` reads it in another encoding, or with null in the one its bytes show. The work reads the file, in the encoding chosen for it, and aligns it with the other side's lines as they are now. The side then has the text on disk, a new stamp, no edit marks and nothing to save. The other side keeps its `Document`, edit marks, modified state, chosen encoding and whether it can be edited. The history is cleared, because its steps name lines that are gone.
 - A reload that throws `ReadFailed` leaves everything as it was.
 
@@ -230,7 +234,7 @@ On the same Mac, by hand: an extended attribute was still on a file after a save
 | The number of a further backup in one second goes on from the highest there is | A lower number that became free when older backups were deleted would make the newest look older |
 | A backup is for the user alone, whatever the file allows | As a record of unsaved text is |
 
-Recompare clears the history, nothing is aligned again after typing, pasted text keeps its own line endings, and there is no watcher.
+Recompare clears the history, nothing is aligned again after typing, and pasted text keeps its own line endings. Nothing here watches the files: the app does, with `Workspace\FileWatch` (see [editing in the text view](/app/text-editing-view.md)).
 
 A save replaces the file, so another hard link to it keeps the old bytes.
 

@@ -1,0 +1,17 @@
+/* The app's widgets on Qt, sized and shaped as they are on its other toolkits. Colors are the palette's, so they
+   are right in a light and in a dark appearance. */
+
+/* A tab: a rounded block, gray while it is the one on show, with its close button first. */
+QTabWidget::pane { border: none; margin: 0; padding: 0; }
+QTabWidget::tab-bar { left: 4px; }
+QTabBar { qproperty-drawBase: 0; }
+QTabBar::tab { min-width: 132px; height: 26px; margin: 3px 4px 3px 0; padding: 0 12px; border: none; border-radius: 6px; background: transparent; color: palette(window-text); }
+QTabBar::tab:hover { background: palette(midlight); }
+QTabBar::tab:selected { background: palette(mid); }
+QTabBar::close-button { subcontrol-position: left; }
+
+/* A field is as high as a line of text and a little. */
+QLineEdit { min-height: 22px; padding: 0 6px; border: 1px solid palette(mid); border-radius: 5px; background: palette(base); }
+QLineEdit:focus { border-color: palette(highlight); }
+
+QPushButton { padding: 3px 12px; }

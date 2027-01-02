@@ -75,10 +75,14 @@ it('keeps the extended attributes of a file', function () {
 
         return $status === 0 ? implode("\n", $lines) : null;
     };
-    $canKeep = ! is_null($run($set));
+
+    if (is_null($run($set))) {
+        $this->markTestSkipped('The temporary folder keeps no extended attributes, or there is no command that sets them.');
+    }
+
     ($this->carry)('a.txt');
 
-    expect($run($get))->toBe($canKeep ? 'mine' : null);
+    expect($run($get))->toBe('mine');
 });
 
 it('copies a link as a link, wherever it leads', function (string $target) {
@@ -307,3 +311,21 @@ it('takes away what a worker that died had begun', function () {
 
     expect($this->folders->contents('right'))->toBe(['src/' => '/']);
 });
+
+it('does not take a file away that changed right after it was copied', function (Closure $change) {
+    $source = $this->folders->write('left/a.txt', 'one');
+    $transfer = new Transfer($this->folders->task('a.txt'));
+    $transfer->carryOut();
+    $before = Closure::bind(fn () => $this->lookAtSource(), $transfer, Transfer::class)();
+    $change($source, ($this->at)('right/a.txt'));
+    clearstatcache();
+
+    // What a move does last, with the change between the copy and that.
+    expect(fn () => Closure::bind(fn () => $this->removeSource($before), $transfer, Transfer::class)())
+        ->toThrow(TransferFailed::class, 'It changed right after it was copied, so it was not taken away from where it was.')
+        ->and(file_exists($source))->toBeTrue();
+})->with([
+    'the file' => [fn (string $source, string $target) => file_put_contents($source, 'two')],
+    'its copy' => [fn (string $source, string $target) => file_put_contents($target, 'onX')],
+    'its copy is gone' => [fn (string $source, string $target) => unlink($target)],
+]);

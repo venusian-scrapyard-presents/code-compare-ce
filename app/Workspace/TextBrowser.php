@@ -4,7 +4,9 @@ namespace App\Workspace;
 
 use App\Sessions\Session;
 use App\Text\Editing\Words;
+use App\Text\Searching\Hit;
 use App\Text\Side;
+use App\Text\Viewing\Ruler;
 
 /**
  * What the pointer and the keyboard do to a text comparison, apart from the commands. Heights are counted
@@ -333,6 +335,44 @@ class TextBrowser
         $this->put(...$piece);
         $this->showRows($piece[0], $piece[0]);
         $this->showAcross($text->ruler->x($this->line($piece[0]), $piece[1]));
+    }
+
+    /**
+     * Select what a search found, or its whole row while lines are selected whole.
+     */
+    public function goToMatch(Hit $hit): void
+    {
+        $text = $this->moving();
+        $row = $text->editing->comparison->rowOf($hit->side, $hit->line);
+
+        $text->display->fullEdit
+            ? $text->selection->select($hit->side, $row, $hit->start, $row, $hit->end)
+            : $text->selection->selectRows($hit->side, [$row]);
+        $this->showRows($row, $row);
+        $this->showAcross($text->ruler->x($this->line($row), $hit->start));
+    }
+
+    /**
+     * Go to a line of a side by its number in the file, and to a column of it as it is seen. Says so when a filter
+     * hides the line.
+     *
+     * @param  int  $line  From 1, as the column.
+     */
+    public function goToLine(Side $side, int $line, int $column = 1): void
+    {
+        $text = $this->moving();
+        $row = $text->editing->comparison->rowOf($side, $line - 1);
+
+        if (! $text->rows->has($row)) {
+            $text->notify('Line '.number_format($line).' is hidden. Show all lines to go to it.');
+
+            return;
+        }
+
+        $offset = new Ruler(tabStop: $text->ruler->tabStop)->offsetAt($text->text($side, $row), (float) ($column - 1));
+        $text->display->fullEdit ? $text->selection->place($side, $row, $offset) : $text->selection->selectRows($side, [$row]);
+        $this->showRows($row, $row);
+        $this->showAcross($text->ruler->x($this->line($row), $offset));
     }
 
     /**

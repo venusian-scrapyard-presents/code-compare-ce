@@ -55,7 +55,8 @@ it('finds a difference in any block', function (Method $method, int $at) {
 })->with([Method::CRC, Method::BINARY])->with(['first' => 0, 'end of a block' => 3, 'start of the next' => 4, 'last' => 20]);
 
 it('compares files longer than a block of the usual size', function (Method $method) {
-    $bytes = str_repeat("line\n", 40_000);
+    // Two blocks of 64 KB and a part of a third, in few lines.
+    $bytes = str_repeat(str_repeat('x', 999)."\n", 150);
 
     expect(($this->compare)($bytes, $bytes, $method)->result)->toBe(ContentResult::BINARY_SAME)
         ->and(($this->compare)($bytes, substr($bytes, 0, -2)."!\n", $method)->result)->not->toBe(ContentResult::BINARY_SAME);

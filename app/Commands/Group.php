@@ -9,6 +9,7 @@ enum Group: string
 {
     case FILE = 'File';
     case EDIT = 'Edit';
+    case SEARCH = 'Search';
     case VIEW = 'View';
     case ACTIONS = 'Actions';
     case WINDOW = 'Window';

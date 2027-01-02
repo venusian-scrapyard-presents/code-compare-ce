@@ -2,6 +2,7 @@
 
 namespace Tests\Fixtures;
 
+use Voyager\Contracts\IOPools\WaiterBackendDriver;
 use Voyager\IOPools\EventLoop;
 use Voyager\IOPools\LoopWaiter;
 use Voyager\IOPools\PromiseEngines\GuzzlePromiseEngine;
@@ -13,11 +14,11 @@ use Voyager\IOPools\Waiter\StreamSelectWaiterBackend;
  */
 class TurnedLoop extends EventLoop
 {
-    public static function make(): self
+    public static function make(WaiterBackendDriver $waiter = new StreamSelectWaiterBackend): static
     {
         $registry = new ResourceRegistry;
 
-        return new self($registry, new LoopWaiter($registry, new StreamSelectWaiterBackend, 1_000_000), new GuzzlePromiseEngine);
+        return new static($registry, new LoopWaiter($registry, $waiter, 1_000_000), new GuzzlePromiseEngine);
     }
 
     /**

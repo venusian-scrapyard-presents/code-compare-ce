@@ -170,7 +170,7 @@ php rocket folder-view <left> <right>   # two folders of yours
 php rocket folder-view --large          # 50,020 rows, all open
 ```
 
-The view of the app itself, until its home screen and tab strip exist. It begins on a tab of the workspace, and follows the workspace when another tab is active. What it makes is under the system's temporary folder and goes when the sketch ends; `--large` takes some seconds to make and to remove 100,000 files. Its sessions are kept in memory and do not reach the app's list.
+The view of the app itself, without its home screen and tab strip. It begins on a tab of the workspace, and follows the workspace when another tab is active. What it makes is under the system's temporary folder and goes when the sketch ends; `--large` takes some seconds to make and to remove 100,000 files. Its sessions are kept in memory and do not reach the app's list.
 
 | A person does | Sees |
 |---|---|
@@ -178,7 +178,7 @@ The view of the app itself, until its home screen and tab strip exist. It begins
 | clicks a name, then in the gutter; holds Shift, then Command | one side blue, then both; a range; one row more or less. The spot left of a name keeps its color |
 | presses on a name and sweeps down, then across the gutter | the rows passed over, then the same rows on both sides |
 | double-clicks a folder, or clicks its triangle | it opens on both sides |
-| double-clicks `composer.json` | a page with the two paths, which a text comparison takes the place of later. Command-W goes back, and the rows are where they were |
+| double-clicks `composer.json` | a page with the two paths, where the app itself shows the text comparison. Command-W goes back, and the rows are where they were |
 | presses the arrows, Page Down, End, Return; types `rea` | the row moves, and the list with it; Return opens; `README.md` |
 | presses Command-A and clicks a row with the secondary button | every row stays blue, and the menu opens at the pointer |
 | presses Command-2, Command-1; Control-Option-Down to the end | differences only, all; the next difference each time, then a line that says there are no more |

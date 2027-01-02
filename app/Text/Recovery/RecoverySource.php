@@ -74,9 +74,9 @@ readonly class RecoverySource
         $document = $record->document();
         $name = ($record->side === Side::LEFT ? 'The left file, “' : 'The right file, “').basename($record->path).'”,';
         $stamp = FileStamp::of($record->path);
-        $bytes = is_null($stamp) || ! is_file($record->path) ? false : @file_get_contents($record->path);
+        $onDisk = is_null($stamp) ? null : $this->onDisk($record);
 
-        if ($bytes !== false && $record->encoding->holds($record->text) && $bytes === $document->toBytes()) {
+        if (! is_null($onDisk) && $record->encoding->holds($record->text) && $onDisk->hasBytesOf($document)) {
             return [new TextFile($record->path, $stamp), $document, null, null];
         }
 
@@ -87,7 +87,16 @@ readonly class RecoverySource
             FileChange::GONE => "{$name} is no longer on disk. Saving makes the file again.",
         };
 
-        return [$file, $document, $this->linesNotIn($bytes === false ? null : Document::fromBytes($bytes, $record->encoding), $document), $notice];
+        return [$file, $document, $this->linesNotIn($onDisk, $document), $notice];
+    }
+
+    private function onDisk(Record $record): ?Document
+    {
+        try {
+            return Document::read($record->path, $record->encoding);
+        } catch (ReadFailed) {
+            return null;
+        }
     }
 
     /**
@@ -118,14 +127,16 @@ readonly class RecoverySource
     private function linesNotIn(?Document $file, Document $document): array
     {
         if (is_null($file)) {
-            return array_keys($document->lines());
+            return range(0, count($document) - 1);
         }
 
         $numbers = [];
 
-        foreach (Comparison::of($file, $document)->rows() as $row) {
-            if (! is_null($row->right) && (is_null($row->left) || ! $file->line($row->left)->equals($document->line($row->right)))) {
-                $numbers[] = $row->right;
+        foreach (Comparison::of($file, $document)->runs()->runs() as [, $count, $left, $right]) {
+            for ($place = 0; $place < $count && ! is_null($right); $place++) {
+                if (is_null($left) || ! $file->line($left + $place)->equals($document->line($right + $place))) {
+                    $numbers[] = $right + $place;
+                }
             }
         }
 

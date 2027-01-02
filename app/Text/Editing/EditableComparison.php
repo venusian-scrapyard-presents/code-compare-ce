@@ -20,6 +20,7 @@ use App\Text\Settings;
 use App\Text\Side;
 use App\Text\UnwritableText;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Two files being edited side by side: their documents, the rows they share, one history for both,
@@ -53,10 +54,12 @@ class EditableComparison
 
     /**
      * @param  EditingAids  $aids  May be replaced at any time, when a setting changes.
+     * @param  bool  $isGrowing  Whether rows are still being found. It can be shown then, and not be edited.
      */
     public function __construct(
         TextPair $pair,
         public EditingAids $aids = new EditingAids,
+        public readonly bool $isGrowing = false,
     ) {
         $this->history = new History;
         $this->take($pair);
@@ -129,6 +132,64 @@ class EditableComparison
     public function insertLineAfter(Side $side, Position $at): Position
     {
         return $this->putLine(StepName::INSERT_LINE_AFTER, $side, $at, 1);
+    }
+
+    /**
+     * Put text in the place of a match, given by its two ends.
+     */
+    public function replace(Side $side, Position $at, Position $until, string $text): Position
+    {
+        return $this->put(StepName::REPLACE, $side, $at, $until, fn () => $this->linesOf($text))->caret;
+    }
+
+    /**
+     * Give lines of one side or of both another text, all in one step.
+     *
+     * @param  array<string, list<int>>  $lines  Their numbers in rising order, by the name of the side.
+     * @param  callable(string): string  $rewrite
+     * @return bool Whether anything changed.
+     */
+    public function replaceAll(array $lines, callable $rewrite): bool
+    {
+        $sides = array_values(array_filter(Side::cases(), fn (Side $side) => ($lines[$side->name] ?? []) !== []));
+
+        if ($sides === []) {
+            return false;
+        }
+
+        foreach ($sides as $side) {
+            $step = $this->begin(StepName::REPLACE_ALL, $side);
+        }
+
+        $texts = $emptied = [];
+
+        foreach ($sides as $side) {
+            $document = $this->comparison->document($side);
+
+            foreach ($lines[$side->name] as $number) {
+                $was = $document->line($number)->text;
+                $text = $rewrite($was);
+
+                if ($text === $was) {
+                    continue;
+                }
+
+                // Where endings are mixed, an empty line can change the ending above it, which takes more than another text.
+                if ($text === '' && $document->isMixed()) {
+                    $emptied[] = [$side, $this->comparison->rowOf($side, $number)];
+                } else {
+                    $texts[$side->name][$number] = $text;
+                }
+            }
+        }
+
+        $this->make($step, $texts === [] ? null : Rewriting::of($this->comparison, $texts));
+
+        foreach ($emptied as [$side, $row]) {
+            $this->make($step, $this->edits()->rewrite($side, [$row], fn () => ''));
+        }
+
+        return $this->finish($step);
     }
 
     // Deleting
@@ -438,7 +499,7 @@ class EditableComparison
         }
 
         if (is_null($found->range)) {
-            $this->arrange(Comparison::fromBlocks($this->comparison->left, $this->comparison->right, $found->settings, $found->blocks));
+            $this->arrange(Comparison::fromRuns($this->comparison->left, $this->comparison->right, $found->settings, $found->rows));
 
             return true;
         }
@@ -523,7 +584,7 @@ class EditableComparison
         return new PendingReload(
             $side,
             $file ?? $this->side($side)->file,
-            array_map(fn (Line $line) => $line->text, $this->comparison->document($side->other())->lines()),
+            $this->comparison->document($side->other()),
             $this->comparison->settings,
             $this->state,
             $this->side($side)->saves,
@@ -545,7 +606,7 @@ class EditableComparison
             return false;
         }
 
-        $fresh = new EditedSide($reload->file, $reload->document);
+        $fresh = new EditedSide($reload->file);
         $fresh->allowsEditing = $side->allowsEditing;
         [$left, $right] = [$this->comparison->left, $this->comparison->right];
 
@@ -555,7 +616,7 @@ class EditableComparison
             [$this->right, $right] = [$fresh, $reload->document];
         }
 
-        $this->arrange(Comparison::fromBlocks($left, $right, $reload->settings, $reload->blocks));
+        $this->arrange(Comparison::fromRuns($left, $right, $reload->settings, $reload->rows));
 
         return true;
     }
@@ -570,6 +631,7 @@ class EditableComparison
     public function markUnsaved(Side $side, array $lines): void
     {
         $document = $this->comparison->document($side);
+        $document->hold($lines);
 
         $this->side($side)->markUnsaved(array_map($document->line(...), $lines));
     }
@@ -653,7 +715,7 @@ class EditableComparison
      */
     public function editedLines(Side $side): array
     {
-        return $this->side($side)->marks->among($this->comparison->document($side)->lines());
+        return $this->side($side)->marks->among($this->comparison->document($side)->linesPutIn());
     }
 
     /**
@@ -725,7 +787,7 @@ class EditableComparison
             throw ReadOnlyDocument::damagedAt($document->firstDamagedLine, $document->encoding);
         }
 
-        $bytes = $document->toBytes($encoding);
+        $pieces = $document->pieces($encoding);
 
         if ($hasChanged && ! in_array(SaveOutcome::CHANGED_ON_DISK, $confirmed, true)) {
             return SaveOutcome::CHANGED_ON_DISK;
@@ -735,7 +797,7 @@ class EditableComparison
             return SaveOutcome::WRITE_PROTECTED;
         }
 
-        $stamp = FileWriter::write($path, $bytes);
+        $stamp = FileWriter::write($path, $pieces);
 
         if (! is_null($encoding)) {
             $document->useEncoding($encoding);
@@ -751,12 +813,12 @@ class EditableComparison
 
     private function take(TextPair $pair): void
     {
-        if (! $pair->comparison->isComplete()) {
+        if (! $this->isGrowing && ! $pair->comparison->isComplete()) {
             throw new InvalidArgumentException('A comparison can be edited once it has finished.');
         }
 
-        $this->left = new EditedSide($pair->left, $pair->comparison->left);
-        $this->right = new EditedSide($pair->right, $pair->comparison->right);
+        $this->left = new EditedSide($pair->left);
+        $this->right = new EditedSide($pair->right);
 
         foreach (Side::cases() as $side) {
             if ($this->path($side) === '') {
@@ -794,6 +856,11 @@ class EditableComparison
     private function begin(StepName $name, Side $side): Step
     {
         $this->latest = null;
+
+        if ($this->isGrowing) {
+            throw new LogicException('A comparison can be edited once it has finished.');
+        }
+
         $refusal = $this->side($side)->refusal($this->comparison->document($side));
 
         if (! is_null($refusal)) {
@@ -806,7 +873,7 @@ class EditableComparison
     /**
      * Make a change and take it into a step.
      */
-    private function make(Step $step, ?Change $change): void
+    private function make(Step $step, ?Undoable $change): void
     {
         if (is_null($change)) {
             return;
@@ -819,8 +886,10 @@ class EditableComparison
             if ($change->touches($side)) {
                 $lines = $change->side($side);
                 $kept = array_flip(array_map(spl_object_id(...), $lines->before));
+                $stays = array_flip(array_map(spl_object_id(...), $lines->after));
 
                 $this->side($side)->marks->made(array_filter($lines->after, fn (Line $line) => ! isset($kept[spl_object_id($line)])));
+                $this->side($side)->marks->taken(array_filter($lines->before, fn (Line $line) => ! isset($stays[spl_object_id($line)])));
                 $this->side($side)->revision = $this->state;
             }
         }
@@ -1015,15 +1084,15 @@ class EditableComparison
 
     private function pending(?RowRange $range, Settings $settings): PendingAlignment
     {
+        if (is_null($range)) {
+            return new PendingAlignment($this->comparison->left, $this->comparison->right, $settings, null, $this->state);
+        }
+
         $texts = function (Side $side) use ($range): array {
-            $lines = $this->comparison->document($side)->lines();
+            $from = $this->comparison->lineFrom($side, $range->from);
+            $end = $this->comparison->lineFrom($side, $range->from + $range->count);
 
-            if (! is_null($range)) {
-                $from = $this->comparison->lineFrom($side, $range->from);
-                $lines = array_slice($lines, $from, $this->comparison->lineFrom($side, $range->from + $range->count) - $from);
-            }
-
-            return array_map(fn (Line $line) => $line->text, $lines);
+            return iterator_to_array($this->comparison->document($side)->texts($from, $end - $from), false);
         };
 
         return new PendingAlignment($texts(Side::LEFT), $texts(Side::RIGHT), $settings, $range, $this->state);

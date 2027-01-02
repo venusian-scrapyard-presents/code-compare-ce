@@ -284,3 +284,9 @@ it('begins nothing once the loop has stopped', function () {
 
     expect($this->pool->gigs)->toHaveCount(2);
 });
+
+it('refuses to have no item under way at a time', function () {
+    $this->folders->write('left/a.txt', 'one');
+
+    expect(fn () => ($this->run)(atOnce: 0))->toThrow(InvalidArgumentException::class);
+});

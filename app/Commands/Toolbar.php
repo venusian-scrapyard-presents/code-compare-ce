@@ -156,7 +156,7 @@ class Toolbar
             $symbol,
             $hint,
             $this->commands->isEnabled($id),
-            $this->commands->isChecked($id),
+            array_any([$id, ...array_merge(...$menu)], $this->commands->isChecked(...)),
             $menu,
             $hasArrow,
         );

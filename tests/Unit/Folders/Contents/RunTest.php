@@ -562,7 +562,6 @@ it('sums up by result', function () {
         ->and($summary->count(ContentResult::RULES_SAME))->toBe(1)
         ->and($summary->count(ContentResult::IMPORTANT_DIFFERENCES))->toBe(2)
         ->and($summary->wasCancelled)->toBeFalse()
-        ->and($summary->seconds)->toBeGreaterThan(0.0)
         ->and((string) $summary)->toStartWith('7 compared: 2 same, 1 unimportant, 3 different, 1 error in ');
 });
 

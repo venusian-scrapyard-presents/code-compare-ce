@@ -20,7 +20,7 @@ sources:
     title: The offer on home
   - id: tests
     resource: ../../tests/Unit/Text/Recovery
-    title: Unit tests; also RecordKeeperTest and RecoveryTest in tests/Unit/Workspace, and tests/Feature/WorkspaceViewTest.php
+    title: Unit tests; also RecordKeeperTest and RecoveryTest in tests/Feature/Workspace, and tests/Feature/WorkspaceViewTest.php
   - id: runs
     resource: the app on AppKit, driven from inside its own process on scratch storage on 2026-12-26
     title: Runs of the app
@@ -34,6 +34,7 @@ sources:
 | `Text\Recovery\RecordStore` | The records on disk: writing, removing, taking over, and finding those of runs that have ended |
 | `Text\Recovery\LostComparison`, `LeftBehind` | What was found: the records of one comparison, one side or both; all of them, and the files that could not be read |
 | `Text\Recovery\RecoverySource`, `RecoveredPair` | Reading the files as they are now under the recovered text, in a worker (`Gigs\RecoverPair`); the `EditableComparison` it comes to |
+| `Text\Recovery\RecordNotWritten`, `UnreadableRecord` | A record that could not be written; bytes that are not a whole record |
 | `Workspace\RecordKeeper`, `KeptText` | Writes the records of open comparisons, and removes them |
 | `Workspace\Recovery` | What home offers: opening and discarding |
 
@@ -80,6 +81,7 @@ A record is a line with a checksum, a line of JSON, and the text in UTF-8, so an
 | The record has the text in UTF-8 and names the encoding | The encoding of the file may not hold what was typed |
 | The recovered text cannot be undone to the file's | There is no history. *Reload Files* gives the file |
 | A side with damaged bytes gets no record | It cannot be edited or saved |
+| A side whose text had more than 256 MB when it was read gets none, and the notice says so once | A record is written and read as a whole, which would hold the app up |
 | *Discard…* asks, with Cancel as the answer to Return | The text is nowhere else |
 | Sketches write no records | They edit files of their own |
 

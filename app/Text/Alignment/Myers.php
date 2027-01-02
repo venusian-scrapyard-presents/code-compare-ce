@@ -15,6 +15,7 @@ class Myers implements Aligner
 {
     public function align(Input $input): Generator
     {
+        $input->reachEnd();
         $kept = ShortestEdit::kept($input->left->ids, $input->right->ids);
         $kept[] = [$input->left->count, $input->right->count, 0];
         $left = $right = 0;

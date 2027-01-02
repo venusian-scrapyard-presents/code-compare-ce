@@ -27,7 +27,7 @@ class FileComparison
      * @param  bool  $followLinks  Whether a link stands for the file it leads to. It is not opened otherwise.
      * @param  int  $textLimit  The most bytes of a file that a rules-based comparison takes as text.
      * @param  int  $lineLimit  The most lines of both files together that it takes as text, as `LineCount`
-     *                          counts them. Memory goes by lines: a worker needs about half a kilobyte for each.
+     *                          counts them. It bounds the time, which goes by lines.
      * @param  int  $blockSize  How many bytes of each file are held at a time while bytes are compared.
      */
     public function __construct(
@@ -36,8 +36,8 @@ class FileComparison
         private readonly Method $method,
         private readonly Settings $settings = new Settings,
         private readonly bool $followLinks = false,
-        private readonly int $textLimit = 50 * 1024 * 1024,
-        private readonly int $lineLimit = 1_000_000,
+        private readonly int $textLimit = 512 * 1024 * 1024,
+        private readonly int $lineLimit = 20_000_000,
         private readonly int $blockSize = 64 * 1024,
     ) {
         $this->leftStamp = FileStamp::of($left, $followLinks);

@@ -79,16 +79,19 @@ use App\Sessions\Sessions;
 use App\Views\FolderKeys;
 use App\Views\KeyEffect;
 use App\Views\Later;
+use App\Workspace\Alterations;
 use App\Workspace\Change;
 use App\Workspace\ContentCompare;
 use App\Workspace\Deletions;
 use App\Workspace\FolderBrowser;
 use App\Workspace\FolderComparison;
 use App\Workspace\FolderReader;
+use App\Workspace\FolderTransfers;
 use App\Workspace\Hearing;
 use App\Workspace\Question;
 use App\Workspace\Questions;
 use App\Workspace\ShownRun;
+use App\Workspace\Synchronizations;
 use App\Workspace\Tab as WorkspaceTab;
 use App\Workspace\Transfers;
 use App\Workspace\Workspace;
@@ -216,7 +219,7 @@ public function attached(int $width, int $height, float $scale): void
         $this->hearing = new Hearing($this);
         $this->hearing->to(app(Workspace::class)->onChange(...), static fn (object $view, Change $change, WorkspaceTab $tab) => $view->heard($change, $tab));
 
-        foreach ([ContentCompare::class, Transfers::class, Deletions::class] as $runs) {
+        foreach ([ContentCompare::class, Transfers::class, Deletions::class, Alterations::class, FolderTransfers::class, Synchronizations::class] as $runs) {
             $this->hearing->to(app($runs)->onProgress(...), static fn (object $view, WorkspaceTab $tab) => $view->progressed($tab));
         }
     }
@@ -262,6 +265,12 @@ public function pressed(float $x, float $y, PointerButton $button, int $clicks, 
         return;
     }
 
+    if (! is_null($this->comparison()->comparesNext) && $place->part === Part::ROWS) {
+        $this->compareWith($place);
+
+        return;
+    }
+
     [$this->grip, $this->gripX] = [$place, $x];
 
     if ($place->part !== Part::ROWS) {
@@ -291,6 +300,16 @@ public function pressed(float $x, float $y, PointerButton $button, int $clicks, 
     } else {
         $this->browser()->click($row, $place->side, $modifiers->shift, $adds);
         $this->selectionChanged();
+    }
+}
+
+/** The second item of a comparison was clicked. Beside the rows nothing is, and it goes on waiting. */
+private function compareWith(Place $place): void
+{
+    $row = $this->comparison()->tree->visible($place->position, 1)[0] ?? null;
+
+    if (! is_null($row) && ! is_null($place->side)) {
+        $this->browser()->compareNext($row, $place->side);
     }
 }
 

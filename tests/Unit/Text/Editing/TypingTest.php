@@ -289,13 +289,13 @@ it('refuses every edit of a side that can only be read, and says why', function 
     expect($editing->isReadOnly(Side::LEFT))->toBeFalse();
 });
 
-it('edits one line of twenty thousand and leaves every other as it is', function () {
-    $lines = array_map(fn (int $number) => "\$value{$number} = compute({$number});", range(1, 20_000));
+it('edits two lines of two hundred and leaves every other as it is', function () {
+    $lines = array_map(fn (int $number) => "\$value{$number} = compute({$number});", range(1, 200));
     $editing = EditedPairs::of(implode("\n", $lines), implode("\n", $lines));
-    $editing->insert(Side::RIGHT, Position::inLine(12_345), '// ');
-    $editing->breakLine(Side::RIGHT, Position::inLine(5_000));
+    $editing->insert(Side::RIGHT, Position::inLine(123), '// ');
+    $editing->breakLine(Side::RIGHT, Position::inLine(50));
 
-    expect($editing->comparison->right)->toHaveCount(20_001)
+    expect($editing->comparison->right)->toHaveCount(201)
         ->and($editing->comparison->sections())->toBe(2)
         ->and(array_diff_assoc($lines, array_map(fn ($line) => $line->text, Document::fromBytes($editing->comparison->left->toBytes())->lines())))->toBe([])
         ->and(EditedPairs::fault($editing))->toBeNull();

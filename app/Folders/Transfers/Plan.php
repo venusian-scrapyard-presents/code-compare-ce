@@ -19,7 +19,7 @@ use App\Folders\Tree;
  * It holds what is selected on the side it takes from, and everything beneath selected folders there. It
  * goes on for as many rows at a time as it is told.
  */
-class Plan implements Count
+class Plan implements Carrying, Count
 {
     /** @var list<Item> Each folder before what is in it. */
     public private(set) array $items = [];
@@ -64,6 +64,21 @@ class Plan implements Count
         $this->selection = clone $selection;
         $this->times = new QuickTests($tree->settings->with(compareTimes: true));
         $this->left = [[$tree->root->children, 0, false]];
+    }
+
+    public function source(): string
+    {
+        return $this->tree->base($this->to->other());
+    }
+
+    public function target(): string
+    {
+        return $this->tree->base($this->to);
+    }
+
+    public function destination(): string
+    {
+        return ucfirst($this->to->word());
     }
 
     public function isEmpty(): bool

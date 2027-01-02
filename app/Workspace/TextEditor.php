@@ -6,6 +6,7 @@ use App\Text\Editing\EditableComparison;
 use App\Text\Editing\Position;
 use App\Text\LineResult;
 use App\Text\ReadOnlyDocument;
+use App\Text\Searching\Pattern;
 use App\Text\Side;
 use App\Text\Viewing\Viewpoint;
 use Closure;
@@ -174,6 +175,65 @@ class TextEditor
 
             return $text->editing->paste($text->selection->side, $at, mb_scrub($pasted, 'UTF-8'), $until);
         });
+    }
+
+    // Replacing what was found
+
+    /**
+     * Replace what is selected when that is a match, with the caret after what was put in.
+     *
+     * @param  Closure(): void  $then  What to do after it, and also when it was no match.
+     */
+    public function replaceMatch(Pattern $pattern, Closure $then): void
+    {
+        $this->text()->whenFree(function () use ($pattern, $then): void {
+            [[$row, $start], [$last, $end]] = $this->text()->selection->ends();
+            $side = $this->caretSide();
+            $replacement = $row !== $last || $this->text()->selection->isOfRows()
+                ? null
+                : $pattern->replacementOf($this->text()->text($side, $row), $start, $end);
+
+            if (is_null($replacement)) {
+                $then();
+
+                return;
+            }
+
+            $this->change($side, fn (TextComparison $text) => $text->editing->replace($side, ...[...$this->span($text), $replacement]), then: $then);
+        });
+    }
+
+    /**
+     * Replace every match in some lines, in one step. Each keeps its row.
+     *
+     * @param  array<string, list<int>>  $lines  Their numbers in rising order, by the name of the side.
+     * @param  Closure(): void  $then  What to do once they are replaced.
+     */
+    public function replaceMatches(Pattern $pattern, array $lines, Closure $then): void
+    {
+        $sides = array_values(array_filter(Side::cases(), fn (Side $side) => ($lines[$side->name] ?? []) !== []));
+
+        if (! is_null($asked = array_find($sides, $this->hasToAskAbout(...)))) {
+            $this->askAboutBinary($this->text(), $asked, fn () => $this->replaceMatches($pattern, $lines, $then));
+
+            return;
+        }
+
+        $this->change($sides[0], function (TextComparison $text) use ($pattern, $lines): ?Position {
+            $selection = $text->selection;
+            $was = $text->text($selection->side, $selection->row);
+            $text->editing->replaceAll($lines, $pattern->replaceIn(...));
+
+            if ($selection->isOfRows()) {
+                return null;
+            }
+
+            // The selection may have been a match, and the caret's place may be gone with one before it.
+            $offset = $text->text($selection->side, $selection->row) === $was ? $selection->offset : 0;
+            $selection->place($selection->side, $selection->row, $offset);
+
+            return null;
+        }, then: $then);
     }
 
     // Whole lines
@@ -433,31 +493,46 @@ class TextEditor
      *
      * @param  Closure(TextComparison): (Position|null)  $make  Gives the place of the caret, or null when
      *                                                          the selection is right as it is.
+     * @param  (Closure(): void)|null  $then  What to do after it, unless it was refused.
      */
-    private function change(Side $side, Closure $make, bool $isInLine = false): void
+    private function change(Side $side, Closure $make, bool $isInLine = false, ?Closure $then = null): void
     {
         if (is_null($this->text()->editing)) {
             return;
         }
 
-        $this->text()->whenFree(function () use ($side, $make, $isInLine): void {
+        $this->text()->whenFree(function () use ($side, $make, $isInLine, $then): void {
             $text = $this->text();
-            $document = $text->editing->comparison->document($side);
 
-            if ($document->isBinary && ! isset($text->binariesAllowed[$side->name]) && ! $text->editing->isReadOnly($side)) {
-                $this->askAboutBinary($text, $side, fn () => $this->change($side, $make, $isInLine));
+            if ($this->hasToAskAbout($side)) {
+                $this->askAboutBinary($text, $side, fn () => $this->change($side, $make, $isInLine, $then));
 
                 return;
             }
 
-            $this->make($text, $make, $isInLine);
+            if ($this->make($text, $make, $isInLine) && ! is_null($then)) {
+                $then();
+            }
         });
     }
 
     /**
-     * @param  Closure(TextComparison): (Position|null)  $make
+     * Whether a side looks binary, and the user has not agreed yet to edit it all the same.
      */
-    private function make(TextComparison $text, Closure $make, bool $isInLine): void
+    private function hasToAskAbout(Side $side): bool
+    {
+        $text = $this->text();
+
+        return $text->editing->comparison->document($side)->isBinary
+            && ! isset($text->binariesAllowed[$side->name])
+            && ! $text->editing->isReadOnly($side);
+    }
+
+    /**
+     * @param  Closure(TextComparison): (Position|null)  $make
+     * @return bool Whether it was done. A side that cannot be edited says why instead.
+     */
+    private function make(TextComparison $text, Closure $make, bool $isInLine): bool
     {
         $text->notify(null);
         $before = $text->viewpoint();
@@ -469,7 +544,7 @@ class TextEditor
         } catch (ReadOnlyDocument $refusal) {
             $text->notify($refusal->getMessage());
 
-            return;
+            return false;
         }
 
         if (! is_null($caret)) {
@@ -485,6 +560,8 @@ class TextEditor
         if (! is_null($text->editing->pasteAlignment())) {
             $text->ask(TextWork::ALIGN_PASTE);
         }
+
+        return true;
     }
 
     /**

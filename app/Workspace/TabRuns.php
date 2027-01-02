@@ -24,6 +24,9 @@ abstract class TabRuns
 
     private int $lastListener = 0;
 
+    /** @var list<Closure(): void> */
+    private array $endListeners = [];
+
     public function __construct(protected readonly Workspace $workspace)
     {
         $workspace->onChange($this->heard(...));
@@ -46,6 +49,32 @@ abstract class TabRuns
     }
 
     /**
+     * Hear when a run is over, that of a closed tab included.
+     *
+     * @param  Closure(): void  $listener
+     */
+    public function onEnd(Closure $listener): void
+    {
+        $this->endListeners[] = $listener;
+    }
+
+    /**
+     * Whether a run is not over yet, that of a closed tab included.
+     */
+    public function areUnderWay(): bool
+    {
+        return $this->underWay !== [];
+    }
+
+    /**
+     * Have no run begin anything more. Each is over once what is under way has come to its end.
+     */
+    public function stopAll(): void
+    {
+        array_map(fn (array $run) => $run[2]->stop(), $this->underWay);
+    }
+
+    /**
      * Show a run in the comparison of a tab, and follow it to its end. Who calls this starts the run.
      */
     protected function follow(Tab $tab, ShownRun $shown, BatchedRun $run): void
@@ -63,6 +92,8 @@ abstract class TabRuns
             if ($tab->content === $comparison && $this->workspace->tab($tab->id) === $tab) {
                 $this->over($tab, $comparison, $shown);
             }
+
+            array_map(fn (Closure $listener) => $listener(), $this->endListeners);
         });
 
         $comparison->showRun($shown);

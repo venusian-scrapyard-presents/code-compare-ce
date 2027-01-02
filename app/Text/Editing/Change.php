@@ -13,7 +13,7 @@ use App\Text\Side;
  * The numbers in it are true at the moment it was made. It can therefore be reverted only while it
  * is the last change that stands, and applied again only in the state it was reverted to.
  */
-readonly class Change
+readonly class Change implements Undoable
 {
     /**
      * @param  int  $row  The first row of the stretch.

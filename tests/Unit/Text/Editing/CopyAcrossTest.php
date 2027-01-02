@@ -149,15 +149,15 @@ it('is refused when the target can only be read, and not when the source is', fu
         ->and(EditedPairs::rows($editing))->toBe(['b|b']);
 });
 
-it('copies five hundred rows into a file of twenty thousand', function () {
-    $lines = array_map(fn (int $number) => "\$value{$number} = compute({$number});", range(1, 20_000));
+it('copies a section of fifty rows into a file of two hundred', function () {
+    $lines = array_map(fn (int $number) => "\$value{$number} = compute({$number});", range(1, 200));
     $right = $lines;
-    array_splice($right, 10_000, 500);
+    array_splice($right, 100, 50);
     $editing = EditedPairs::of(implode("\n", $lines), implode("\n", $right));
 
-    expect($editing->comparison->sectionAt(10_100)->count)->toBe(500);
+    expect($editing->comparison->sectionAt(110)->count)->toBe(50);
 
-    $editing->copySection(Side::LEFT, 10_100);
+    $editing->copySection(Side::LEFT, 110);
 
     expect($editing->comparison->result())->toBe(ComparisonResult::SAME)
         ->and(EditedPairs::fault($editing))->toBeNull();

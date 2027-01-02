@@ -29,7 +29,7 @@ class Run extends ItemRun
     private int $bytesDone = 0;
 
     /**
-     * @param  Plan  $plan  One that is finished.
+     * @param  Carrying  $plan  One that is finished.
      * @param  Closure(Task): ShouldPool  $transfer  Makes the gig that carries out a task and gives its outcome.
      * @param  Closure(string, list<string>): ShouldPool  $clear  Makes the gig that removes those of some folders
      *                                                            that are empty, given the base folder and the
@@ -38,7 +38,7 @@ class Run extends ItemRun
      * @param  float  $batchEvery  The shortest time between two calls to the listeners, in seconds.
      */
     public function __construct(
-        public readonly Plan $plan,
+        public readonly Carrying $plan,
         WorkerPool $pool,
         LoopInterface $loop,
         private readonly Closure $transfer,
@@ -102,14 +102,12 @@ class Run extends ItemRun
 
     protected function taskOf(object $item): Task
     {
-        $to = $this->plan->to;
-
         return new Task(
             $this->plan->action,
             $item->kind,
-            $this->plan->tree->base($to->other()),
+            $this->plan->source(),
             $item->from,
-            $this->plan->tree->base($to),
+            $this->plan->target(),
             $item->to,
             $item->replaces,
             TemporaryName::make(),
@@ -206,8 +204,7 @@ class Run extends ItemRun
         $unknown = fn (Throwable $e) => $this->cleared([$folders[0] => "The folders that are empty now could not be taken away. {$e->getMessage()}"]);
 
         try {
-            $base = $this->plan->tree->base($this->plan->to->other());
-            $this->pool->submit(($this->clear)($base, $folders))->then($this->cleared(...), $unknown);
+            $this->pool->submit(($this->clear)($this->plan->source(), $folders))->then($this->cleared(...), $unknown);
         } catch (Throwable $e) {
             $unknown($e);
         }

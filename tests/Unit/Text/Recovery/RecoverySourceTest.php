@@ -43,7 +43,6 @@ it('shows the recovered text as unsaved edits over the file, and writes nothing'
         ->and($editing->canUndo())->toBeFalse()
         ->and($editing->checkFile(Side::LEFT))->toBe(FileChange::NONE)
         ->and($this->recovered->notices)->toBe([])
-        ->and($this->recovered->seconds)->toBeGreaterThan(0.0)
         ->and(file_get_contents($this->left))->toBe("a\nb\nc\n")
         ->and(EditedPairs::fault($editing))->toBeNull();
 

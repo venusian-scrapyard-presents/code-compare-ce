@@ -58,7 +58,7 @@ return [
         'height' => (int) env('UI_TOOLKITS_WINDOW_HEIGHT', 800),
         'bordered' => true,
         'resizable' => true,
-        'appearance' => 'light',
+        'appearance' => 'dark',
         'quit_on_close' => true,
     ],
 

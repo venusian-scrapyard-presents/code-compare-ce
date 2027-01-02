@@ -1,6 +1,6 @@
 # CodeCompare Community Edition
 
-A file and folder comparison app on [VenusianPHP](https://venusian.projectsaturnstudios.com/docs) 0.12 and Topside: drop two folders, compare their contents, open a pair side by side, merge, save.
+A file and folder comparison app on [VenusianPHP](https://venusian.projectsaturnstudios.com/docs) 0.12 and Topside: drop two folders, compare their contents, open a pair side by side, search, merge, save.
 
 This is the Community Edition: free software, published with its source. Anyone may use it, copy it, change it and pass it on, and whoever passes it on, changed or not, passes the source on with it under the same license.
 

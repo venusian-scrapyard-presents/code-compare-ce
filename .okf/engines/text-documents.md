@@ -26,6 +26,10 @@ Plain PHP that turns a file into lines, says which characters of a line count, c
 | Class | For |
 |---|---|
 | `Document` | A file as lines, with its encoding, byte order mark and endings. Reads, edits, gives bytes |
+| `Keeping\LineBlocks` | The lines as they were read, in blocks of 128 that are made when asked for. Of each block its place is always known; the 256 used last are held |
+| `Keeping\LineRanges` | The lines as they are now: ranges as read, which stay in their blocks, and ranges of lines that edits put in |
+| `Keeping\PrivateCopy` | The text apart from its file: in memory up to 4 MB, beyond that in a temporary file only the user can read |
+| `Keeping\FileText` | The bytes of a file some megabytes at a time, each piece ending where a line does |
 | `Line`, `LineEnding` | One line: its text and how it ends |
 | `Encoding` | The encodings a file can be read and written in; decoding, encoding, and whether text can be held |
 | `EncodingDetection` | Finds the encoding from the bytes, by the ordered rules |
@@ -58,7 +62,11 @@ $left->delete(2);
 $bytes = $left->toBytes();                            // throws UnwritableText
 ```
 
-- `Document` holds plain data, so a worker can read a file and hand it over. A `clone` is a copy that later edits do not reach.
+- A worker can read a file and hand the document over. It calls `giveAway()` first, and the temporary file of a long text then belongs to the document that comes out. A `clone` is a copy that later edits do not reach.
+- `texts()` goes over the lines of a long file without making an object for each, and `pieces()` gives its bytes a piece at a time. `lines()` makes them all: it is for a short file or a stretch.
+- `line()` gives the same object for a line as long as anyone holds it, which is how edits and undo tell lines apart.
+- `linesPutIn()` are the lines that edits put in. `hold()` takes lines as read among them.
+- `sharedStart()` says how many of the first lines two documents have alike, in whole blocks.
 - `splice($from, $count, $lines)` puts lines, endings included, in the place of others. `replace()`, `insert()`, `delete()` and every edit and undo in [editing](text-editing.md) go through it.
 - `settled($from, $count, $lines)` says what such a splice really comes to, when an ending in or beside the stretch has to change, and changes nothing itself. `splice()` uses it; an editor asks it first, so that it can undo that too. `Document::split($text)` cuts a text into such lines, as pasted text needs.
 - `toBytes($encoding)` gives the bytes in another encoding without changing the document; `useEncoding($encoding)` makes that encoding the document's own, once a save in it has worked.
@@ -79,6 +87,14 @@ Text is UTF-8 in ordinary PHP strings. The app's measuring and drawing take UTF-
 - A character outside the Basic Multilingual Plane is one character of four bytes. It is not counted as two units; no result depends on that.
 - A combining accent is a character of its own, with its own flags. `é` as one character and as `e` with an accent are different text, and an important difference. `Line::start()` does not cut between a letter and its accents.
 - A tab is one character of one byte. How wide it is drawn is for the view.
+
+# Long files
+
+Nothing about a file is as long as the file, but for its temporary copy. It is read 8 MB at a time; of every 128 lines a few numbers are kept; and at most 32,768 lines as read are held as text. Editing changes the ranges it touches and moves those below, so typing in the middle of ten million lines takes no longer than in a hundred.
+
+The copy goes with the document that owns it. One that was left behind by an app that was ended is swept away when the app starts, once it is an hour old and no other run has it open.
+
+Only the widest line is not followed exactly: in a file of more than 20,000 lines a line that was there when it was read still counts after it was taken out.
 
 # Decisions
 
@@ -112,7 +128,7 @@ Text is UTF-8 in ordinary PHP strings. The app's measuring and drawing take UTF-
 
 # Size
 
-Measured on the development Mac on 2026-12-26 with a file of 20,000 lines and 1 MB: reading and splitting takes about 10 ms, in Windows-1252 or UTF-16 about 13 ms; the key of every line 19 ms; the spans of every line 90 ms, though only the lines on screen need them; comparing every line with one that differs 32 ms; giving the bytes 1 ms. A file of a million lines and 52 MB is split in 0.7 s and holds 200 MB. The tests assert that the operations finish correctly, not how long they take.[^tests]
+Measured on the development Mac on 2026-12-26 with a file of 20,000 lines and 1 MB: reading and splitting takes about 10 ms, in Windows-1252 or UTF-16 about 13 ms; the key of every line 19 ms; the spans of every line 90 ms, though only the lines on screen need them; comparing every line with one that differs 32 ms; giving the bytes 1 ms. On 2027-01-01, reading a file of 3,000,000 lines and 161 MB: 0.45 s. The tests assert that the operations finish correctly, not how long they take.[^tests]
 
 # Settings for alignment
 

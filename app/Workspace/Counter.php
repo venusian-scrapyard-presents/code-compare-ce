@@ -3,6 +3,7 @@
 namespace App\Workspace;
 
 use App\Folders\Count;
+use App\Folders\Row;
 use Closure;
 use Voyager\Contracts\IOPools\Loop as LoopInterface;
 use Voyager\Contracts\IOPools\LoopResources\Timer;
@@ -123,6 +124,22 @@ abstract class Counter
     {
         $this->next = $this->count;
         $this->countOn();
+    }
+
+    /**
+     * Have what is selected read again, and count when it is there: a file may have been edited since.
+     */
+    protected function readAgainFirst(): void
+    {
+        $tree = $this->comparison->tree;
+        $rows = $this->comparison->selection->rows();
+        $tree->readAgain(array_map(fn (Row $row) => $row->parent, $rows));
+        $tree->refresh($rows);
+        $this->awaitFolders();
+
+        if ($this->canCount()) {
+            $this->countOn();
+        }
     }
 
     /**

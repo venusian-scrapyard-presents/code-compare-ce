@@ -22,6 +22,7 @@ readonly class Tuning
      * @param  int  $repeatedLimit  Patience fills a region in one piece only with at most this many
      *                              repeated lines on the left.
      * @param  int  $sizeLimit  And only when its longer side has at most this many lines.
+     * @param  int  $linesAtATime  After how many lines a side the tables of the aligned lines are let go of.
      */
     public function __construct(
         public int $anchorAbove = 500,
@@ -36,5 +37,6 @@ readonly class Tuning
         public int $nearest = 25,
         public int $repeatedLimit = 1_000,
         public int $sizeLimit = 5_000,
+        public int $linesAtATime = 400_000,
     ) {}
 }

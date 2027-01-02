@@ -16,7 +16,7 @@ sources:
     resource: ../../config/toolkits/appkit.php
     title: Symbols and sizes on AppKit
   - id: tests
-    resource: ../../tests/Unit/Commands/ToolbarTest.php
+    resource: ../../tests/Feature/Commands/ToolbarTest.php
     title: The bars without a window; also tests/Feature/ToolbarViewTest.php
 ---
 
@@ -41,15 +41,31 @@ These have nothing behind them, and show one alert, "Rules is not available yet.
 
 | View | Buttons | Choices in a menu |
 |---|---|---|
-| Folders | Sessions, Rules, Filters, Peek | Ignore Folder Structure; every combination under Diffs but Show Differences |
-| Text | Sessions, Rules, Format, Swap | |
+| Folders | Sessions, Rules, Filters, Peek | Ignore Folder Structure |
+| Text | Sessions, Format | |
 
 Each is a command. One that comes to do something moves to the commands of its kind under the same id, and the bar stays as it is.
 
 # The menus
 
 - **Structure** opens its menu wherever it is clicked. It is named after the way that is on: All, Structure or Files. The three ways are in the View menu too. What each shows is in the [folder engine](/engines/folders.md).
-- **Diffs** shows the differences; its arrow lists the combinations.
+- **Diffs** shows the differences; its arrow lists the other ways, and the button is pressed while any of them is on. Newer and orphans are told by side; a pair that differs without either side being newer is in none of the choices of one side:
+
+| Choice | Same | Left newer | Right newer | Different | Only left | Only right |
+|---|---|---|---|---|---|---|
+| Show Differences | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Show Differences but No Orphans | | ✓ | ✓ | ✓ | | |
+| Show No Orphans | ✓ | ✓ | ✓ | ✓ | | |
+| Show Orphans | | | | | ✓ | ✓ |
+| Show Left Newer | | ✓ | | | | |
+| Show Left Newer and Left Orphans | | ✓ | | | ✓ | |
+| Show Left Orphans | | | | | ✓ | |
+| Show Right Newer | | | ✓ | | | |
+| Show Right Newer and Right Orphans | | | ✓ | | | ✓ |
+| Show Right Orphans | | | | | | ✓ |
+
+- **Rules** in the text view asks [how the texts are compared](find-and-rules.md).
+- **Swap** in the text view exchanges the two files. Unsaved text is asked about first, and then both are read again in the encodings they had. The tab still belongs to the row of the folder comparison it was opened from.
 - **Copy** in the folder view copies away from the side that is selected, and its icon points there. With both sides selected it opens a menu of the two.
 - An arrow without a menu, at Sessions and Format, does what its button does.
 

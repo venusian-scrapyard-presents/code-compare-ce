@@ -47,6 +47,14 @@ readonly class TextStatus
         return $this->places[$side === Side::LEFT ? 0 : 1];
     }
 
+    /**
+     * The column of the caret, from 1. Columns are counted as they are seen: a tab goes to the next stop.
+     */
+    public static function column(TextComparison $text): int
+    {
+        return (int) new Ruler(tabStop: $text->ruler->tabStop)->x($text->text($text->selection->side, $text->selection->row), $text->selection->offset) + 1;
+    }
+
     private static function row(TextComparison $text): string
     {
         $row = $text->selection->row;
@@ -71,9 +79,6 @@ readonly class TextStatus
             return '';
         }
 
-        // Columns are counted as they are seen: a tab goes to the next stop.
-        $column = (int) new Ruler(tabStop: $text->ruler->tabStop)->x($text->text($selection->side, $selection->row), $selection->offset) + 1;
-
-        return ($line + 1).": {$column}  Default text";
+        return ($line + 1).': '.self::column($text).'  Default text';
     }
 }

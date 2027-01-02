@@ -27,6 +27,19 @@ it('follows the display filter table', function (DisplayFilter $filter, array $s
         Status::UNKNOWN, Status::LEFT_NEWER, Status::RIGHT_NEWER, Status::DIFFERENT, Status::LEFT_ORPHAN, Status::RIGHT_ORPHAN,
     ]],
     'same' => [DisplayFilter::SAME, [Status::UNKNOWN, Status::SAME]],
+    'no orphans' => [DisplayFilter::NO_ORPHANS, [
+        Status::UNKNOWN, Status::SAME, Status::LEFT_NEWER, Status::RIGHT_NEWER, Status::DIFFERENT,
+    ]],
+    'differences but no orphans' => [DisplayFilter::DIFFERENCES_NO_ORPHANS, [
+        Status::UNKNOWN, Status::LEFT_NEWER, Status::RIGHT_NEWER, Status::DIFFERENT,
+    ]],
+    'orphans' => [DisplayFilter::ORPHANS, [Status::UNKNOWN, Status::LEFT_ORPHAN, Status::RIGHT_ORPHAN]],
+    'left newer' => [DisplayFilter::LEFT_NEWER, [Status::UNKNOWN, Status::LEFT_NEWER]],
+    'left newer and left orphans' => [DisplayFilter::LEFT_NEWER_AND_ORPHANS, [Status::UNKNOWN, Status::LEFT_NEWER, Status::LEFT_ORPHAN]],
+    'left orphans' => [DisplayFilter::LEFT_ORPHANS, [Status::UNKNOWN, Status::LEFT_ORPHAN]],
+    'right newer' => [DisplayFilter::RIGHT_NEWER, [Status::UNKNOWN, Status::RIGHT_NEWER]],
+    'right newer and right orphans' => [DisplayFilter::RIGHT_NEWER_AND_ORPHANS, [Status::UNKNOWN, Status::RIGHT_NEWER, Status::RIGHT_ORPHAN]],
+    'right orphans' => [DisplayFilter::RIGHT_ORPHANS, [Status::UNKNOWN, Status::RIGHT_ORPHAN]],
 ]);
 
 it('shows everything but the Finder’s own files to begin with', function () {

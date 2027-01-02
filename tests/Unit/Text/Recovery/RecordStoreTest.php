@@ -164,3 +164,21 @@ it('says so when a record cannot be written', function () {
 
     expect(fn () => $this->store->write(1, ($this->record)()))->toThrow(RecordNotWritten::class);
 });
+
+it('leaves nothing half written when a record cannot take its place', function () {
+    $file = $this->store->write(1, ($this->record)());
+    unlink($file);
+    mkdir("{$file}/in-the-way", recursive: true);
+
+    expect(fn () => $this->store->write(1, ($this->record)()))->toThrow(RecordNotWritten::class)
+        ->and(file_exists("{$file}.part"))->toBeFalse();
+});
+
+it('leaves a record where it is when it cannot be taken over', function () {
+    $blocked = new RecordStore($this->files->write('a file', 'in-the-way'));
+    $file = $this->files->write('a record', 'left.unsaved');
+
+    expect($blocked->adopt($file, 1, Side::LEFT))->toBe($file)
+        ->and(file_get_contents($file))->toBe('a record')
+        ->and($this->store->adopt($this->files->at('nowhere'), 1, Side::LEFT))->toBe($this->files->at('nowhere'));
+});

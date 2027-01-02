@@ -11,6 +11,7 @@ use Surface\Toolkits\Views\Sharp;
 use Tests\Fixtures\AnsweredQuestions;
 use Tests\Fixtures\EditedPairs;
 use Tests\Fixtures\MemoryFolders;
+use Tests\Fixtures\StandInWindow;
 use Tests\Fixtures\StoredApp;
 
 /*
@@ -107,3 +108,20 @@ it('compares what the filter field lets in, and shows the filter as it was under
         ->and($view->filterText())->toBe('*.php')
         ->and($view->filterChoices())->toBe(['*.*', '*.php']);
 });
+
+it('opens the menu of a button under it', function (string $button, array $part, array $some) {
+    $tab = $this->workspace->start(Session::folders('/left', '/right'));
+    $tab->content->load(new MemoryFolders(['a' => '1'], ['a' => '2'])->readTree());
+    $tab->content->selection->selectAll();
+    $window = new StandInWindow;
+    $bar = ($this->view)('command-bar');
+    $window->hold($bar);
+    ($this->find)($bar->render(), 'buttons', $button, ...$part)->handlers()['click']();
+
+    expect($window->menuIds())->toContain(...$some)
+        ->and($window->menuOn)->toEndWith("bar-{$tab->id}.buttons.{$button}.ground");
+})->with([
+    'the differences, by the arrow' => ['show-differences', ['arrow'], ['folders.show-differences', 'folders.show-orphans']],
+    'the structure, by the button' => ['structure', ['ground', 'button'], ['folders.ignore-structure']],
+    'the structure, by the arrow' => ['structure', ['arrow'], ['folders.ignore-structure']],
+]);

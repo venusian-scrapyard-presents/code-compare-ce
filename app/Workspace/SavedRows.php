@@ -5,6 +5,7 @@ namespace App\Workspace;
 use App\Folders\ContentResult;
 use App\Folders\Entry;
 use App\Folders\Row;
+use App\Folders\Side as FolderSide;
 use App\Text\ComparisonResult;
 use App\Text\Saving\FileStamp;
 use App\Text\Side;
@@ -39,7 +40,11 @@ class SavedRows
         }
 
         $editing = $tab->content->editing;
-        $stamps = array_map(fn (Side $side) => $editing->file($side)->stamp, Side::cases());
+        $isSwapped = ($folders->content->tree->placeOf($row, FolderSide::LEFT) ?? '') !== $tab->content->session->left;
+        $stamps = array_map(
+            fn (Side $side) => $editing->file($isSwapped ? $side->other() : $side)->stamp,
+            Side::cases(),
+        );
         $this->waiting["{$folders->id} {$row->id}"] = [$folders, $row, $stamps, $editing->unsavedSides() === [] ? $this->result($tab->content) : null, false];
 
         $folders->content->tree->refresh([$row]);
@@ -89,7 +94,7 @@ class SavedRows
         $comparison = $text->editing->comparison;
 
         return match ($comparison->result()) {
-            ComparisonResult::SAME => $comparison->left->toBytes() === $comparison->right->toBytes() ? ContentResult::BINARY_SAME : ContentResult::RULES_SAME,
+            ComparisonResult::SAME => $comparison->left->hasBytesOf($comparison->right) ? ContentResult::BINARY_SAME : ContentResult::RULES_SAME,
             ComparisonResult::UNIMPORTANT_DIFFERENCES => ContentResult::UNIMPORTANT_DIFFERENCES,
             ComparisonResult::IMPORTANT_DIFFERENCES => ContentResult::IMPORTANT_DIFFERENCES,
         };

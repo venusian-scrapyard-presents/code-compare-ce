@@ -13,8 +13,8 @@ sources:
     resource: ../../resources/components/compare-contents.sharp.php
     title: The dialog's view
   - id: tests
-    resource: ../../tests/Unit/Workspace/ContentCompareTest.php
-    title: Unit tests; also SelectionCounterTest, SelectionCountTest, SummaryLineTest and tests/Feature/CompareContentsViewTest.php
+    resource: ../../tests/Feature/Workspace/ContentCompareTest.php
+    title: Without a window; also SelectionCounterTest, SelectionCountTest, SummaryLineTest and tests/Feature/CompareContentsViewTest.php
 ---
 
 # The way through
@@ -52,12 +52,12 @@ sources:
 | `AppSettings::lastContentMethod()` is null before the first choice | The dialog then offers rules-based, while `ContentCompareChoice` still has binary as its default |
 | No command of the menu bar runs while the dialog is open | The bar can be reached over a sheet |
 | A run ends when its tab closes or shows something else | Nobody would see it |
-| Closing the tab, going home, quitting and closing the window ask first, with how many pairs are left: Stop, Cancel (`Workspace\Leaving`) | Closing the tab ends the run. The others lose the same |
+| Closing the tab, going home, quitting and closing the window ask first, with how many pairs are left: Stop, Cancel (`Workspace\Leaving`). The other runs are asked about the same way | Closing the tab ends the run. The others lose the same |
 | The run goes on while the question is open, and it is asked before the one about unsaved text | A Cancel then finds the run and every text as they were |
 
 # What it waits on
 
-- **Quitting during a run.** A worker that still has a pair writes to a pipe that is gone, and may log a broken pipe: the framework's pool cannot stop a gig.
+- **Stopping a pair under way.** The framework's pool cannot stop a gig, so after Stop up to four pairs are still compared to their end and thrown away. Quitting ends them with the app, which does not wait for them: they only read.
 
 [^service]: ContentCompare, with ContentRun, SelectionCounter and ContentQuestion beside it
 [^dialog]: The dialog's view

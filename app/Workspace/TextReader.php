@@ -2,6 +2,7 @@
 
 namespace App\Workspace;
 
+use App\Gigs\RowsOnTheWay;
 use App\Text\Editing\EditableComparison;
 use App\Text\Editing\FinishedReload;
 use App\Text\Editing\FoundAlignment;
@@ -17,6 +18,7 @@ use App\Text\Side;
 use Closure;
 use Throwable;
 use Voyager\Contracts\IOPools\Loop as LoopInterface;
+use Voyager\Contracts\IOPools\LoopResources\Timer;
 use Voyager\Contracts\IOPools\WorkerPools\ShouldPool;
 use Voyager\Contracts\IOPools\WorkerPools\WorkerPool;
 
@@ -33,8 +35,11 @@ class TextReader
 
     private bool $hasStopped = false;
 
+    /** @var array<int, array{RowsOnTheWay, Timer}> The rows that are on their way to a tab, by its id, and what looks for them. */
+    private array $ways = [];
+
     /**
-     * @param  Closure(PairSource): ShouldPool  $reading  Makes the gig that reads a pair, which answers with an OpenedPair.
+     * @param  Closure(PairSource, string|null): ShouldPool  $reading  Makes the gig that reads a pair, which answers with an OpenedPair. It is given the name of a way to tell of rows on.
      * @param  Closure(PendingAlignment): ShouldPool  $aligning  Makes the gig that aligns lines, which answers with a FoundAlignment.
      * @param  Closure(PendingReload): ShouldPool  $reloading  Makes the gig that reads one side again, which answers with a FinishedReload or with why it could not.
      * @param  Closure(RecoverySource): ShouldPool  $recovering  Makes the gig that reads a pair with recovered text, which answers with a RecoveredPair.
@@ -47,6 +52,7 @@ class TextReader
         private readonly Closure $aligning,
         private readonly Closure $reloading,
         private readonly Closure $recovering,
+        private readonly float $lookEvery = 0.1,
     ) {
         $workspace->onChange($this->heard(...));
 
@@ -71,6 +77,7 @@ class TextReader
     {
         if ($change === Change::CLOSED) {
             unset($this->followed[$tab->id]);
+            $this->stopWatching($tab);
         } elseif (isset($this->followed[$tab->id])) {
             $this->answer($tab);
         }
@@ -103,9 +110,85 @@ class TextReader
             return;
         }
 
-        $source = $text->editing?->source() ?? new PairSource($this->toRead($text, Side::LEFT), $this->toRead($text, Side::RIGHT), $text->session->settings->comparison);
+        $source = $text->editing?->source() ?? new PairSource(
+            $this->toRead($text, Side::LEFT),
+            $this->toRead($text, Side::RIGHT),
+            $text->session->settings->comparison,
+            $text->encoding(Side::LEFT),
+            $text->encoding(Side::RIGHT),
+        );
 
-        $this->submit($tab, $text, fn () => ($this->reading)($source), fn (OpenedPair $opened) => $this->opened($text, $opened));
+        // Files that are read again stay on screen as they were until all is done.
+        $way = is_null($text->editing) ? $this->watch($tab, $text) : null;
+
+        $this->submit($tab, $text, fn () => ($this->reading)($source, $way?->name), function (OpenedPair $opened) use ($tab, $text): void {
+            $this->stopWatching($tab);
+            $this->opened($text, $opened);
+        });
+    }
+
+    /**
+     * Show rows as a worker finds them, from time to time.
+     */
+    private function watch(Tab $tab, TextComparison $text): RowsOnTheWay
+    {
+        $way = new RowsOnTheWay;
+        $timer = $this->loop->every($this->lookEvery, fn () => $this->lookForRows($tab, $text, $way), "the rows of tab {$tab->id}");
+        $this->ways[$tab->id] = [$way, $timer];
+
+        return $way;
+    }
+
+    /**
+     * The worker stops when it has more to tell and nobody waits for it.
+     */
+    private function stopWatching(Tab $tab): void
+    {
+        if (isset($this->ways[$tab->id])) {
+            [$way, $timer] = $this->ways[$tab->id];
+            unset($this->ways[$tab->id]);
+            $timer->cancel();
+            $way->close();
+        }
+    }
+
+    private function lookForRows(Tab $tab, TextComparison $text, RowsOnTheWay $way): void
+    {
+        if ($this->hasStopped || ! isset($this->followed[$tab->id]) || $tab->content !== $text) {
+            $this->stopWatching($tab);
+
+            return;
+        }
+
+        $arrived = $way->take();
+
+        foreach ($arrived as [$pair, $rows]) {
+            if (! is_null($pair)) {
+                $pair->comparison->grow($rows);
+                $text->preview($this->placed($text, new EditableComparison($pair, isGrowing: true)));
+            } elseif (! is_null($text->editing)) {
+                $text->grow($rows);
+            }
+        }
+
+        if ($arrived !== []) {
+            $this->showFirstDifference($text);
+            $this->workspace->touch($tab);
+        }
+    }
+
+    /**
+     * Say where the file of a side is to be that has none.
+     */
+    private function placed(TextComparison $text, EditableComparison $editing): EditableComparison
+    {
+        foreach (Side::cases() as $side) {
+            if ($editing->path($side) === '' && $text->path($side) !== '') {
+                $editing->placeAt($side, $text->path($side));
+            }
+        }
+
+        return $editing;
     }
 
     private function recover(Tab $tab, TextComparison $text, LostComparison $lost): void
@@ -167,8 +250,16 @@ class TextReader
      */
     private function submit(Tab $tab, TextComparison $text, Closure $gig, Closure $take): void
     {
-        $failed = fn (Throwable $reason) => $this->deliver($tab, $text, function () use ($text, $reason): void {
+        $failed = fn (Throwable $reason) => $this->deliver($tab, $text, function () use ($tab, $text, $reason): void {
+            $this->stopWatching($tab);
             $text->finish();
+
+            if ($text->editing?->isGrowing) {
+                $text->abandon();
+            }
+
+            $this->keepRules($tab, $text);
+
             $text->notify("The files could not be compared: {$reason->getMessage()}");
         });
 
@@ -176,6 +267,19 @@ class TextReader
             $this->pool->submit($gig())->then(fn (mixed $answer) => $this->deliver($tab, $text, fn () => $take($answer)), $failed);
         } catch (Throwable $reason) {
             $failed($reason);
+        }
+    }
+
+    /**
+     * The session has the rules the rows were found by, also when others were chosen and that came to nothing.
+     */
+    private function keepRules(Tab $tab, TextComparison $text): void
+    {
+        $settings = $text->session->settings;
+        $rules = $text->editing?->comparison->settings->with(ignoreUnimportant: $settings->comparison->ignoreUnimportant);
+
+        if (! is_null($rules) && $rules != $settings->comparison) {
+            $this->workspace->changeSession($tab, $text->session->with($settings->with(comparison: $rules)));
         }
     }
 
@@ -213,16 +317,11 @@ class TextReader
             return;
         }
 
-        if (is_null($text->editing)) {
-            $editing = new EditableComparison($opened->pair);
-
-            foreach (Side::cases() as $side) {
-                if ($editing->path($side) === '' && $text->path($side) !== '') {
-                    $editing->placeAt($side, $text->path($side));
-                }
-            }
-
-            $text->load($editing);
+        if ($text->editing?->isGrowing) {
+            $text->complete($this->placed($text, new EditableComparison($opened->pair)));
+            $this->showFirstDifference($text);
+        } elseif (is_null($text->editing)) {
+            $text->load($this->placed($text, new EditableComparison($opened->pair)));
             $this->showFirstDifference($text);
         } elseif ($text->editing->reload($opened->pair)) {
             $text->replaced();
@@ -277,6 +376,11 @@ class TextReader
 
     private function showFirstDifference(TextComparison $text): void
     {
+        // Rows that come later must not take the user away from where they have gone meanwhile.
+        if ($text->selection->row !== 0 || $text->selection->offset !== 0 || ! $text->selection->isEmpty() || $text->viewport->top > 0.0) {
+            return;
+        }
+
         $first = $text->differences->nextSection(-1, 1, $text->rows);
 
         if (! is_null($first)) {

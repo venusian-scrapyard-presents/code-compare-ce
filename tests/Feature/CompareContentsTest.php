@@ -12,6 +12,9 @@ use App\Folders\Side;
 use App\Folders\Status;
 use App\Folders\Tree;
 use App\Gigs\CompareContents;
+use App\Gigs\ReadPair;
+use App\Text\Saving\OpenedPair;
+use App\Text\Saving\PairSource;
 use Tests\Fixtures\ByteFiles;
 use Tests\Fixtures\MemoryFolders;
 use Voyager\Contracts\Console\Kernel;
@@ -123,4 +126,27 @@ it('compares a tree of real files in worker threads while the loop turns', funct
 
     $pool->shutDown();
     expect($pool->workerCount())->toBe(0);
+});
+
+it('hands a long text over from a worker thread with the file it is kept in, which goes with it', function () {
+    $kept = fn (): array => glob(sys_get_temp_dir().'/codecompare-text-*');
+    $before = $kept();
+    $line = str_repeat('a line of some length ', 40);
+    $text = implode("\n", array_map(fn (int $number) => "{$number} {$line}", range(1, 6_000)));
+    $source = new PairSource($this->files->write($text, 'left.txt'), $this->files->write("first\n{$text}", 'right.txt'));
+    $opened = null;
+    $loop = $this->app->get('event-loop');
+    $this->app->get('thread-workers')->submit(new ReadPair($source))->then(function (OpenedPair $pair) use (&$opened): void {
+        $opened = $pair;
+    });
+    $loop->until(function () use (&$opened): bool {
+        return ! is_null($opened);
+    });
+
+    expect(array_diff($kept(), $before))->toHaveCount(2)
+        ->and($opened->pair->comparison->right->line(6_000)->text)->toBe("6000 {$line}")
+        ->and($opened->pair->comparison->sections())->toBe(1);
+
+    $opened = null;
+    expect(array_diff($kept(), $before))->toBe([]);
 });

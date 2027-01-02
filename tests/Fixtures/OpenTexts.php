@@ -55,12 +55,12 @@ class OpenTexts
 
     public readonly DiskCheck $check;
 
-    public function __construct()
+    public function __construct(?TurnedLoop $loop = null)
     {
         $this->workspace = new Workspace(new Sessions, new AppSettings);
         $this->questions = new AnsweredQuestions;
         $this->files = new ByteFiles;
-        $this->loop = TurnedLoop::make();
+        $this->loop = $loop ?? TurnedLoop::make();
         $this->pool = new GigPool($this->loop);
         $this->texts = new TextReader(
             $this->workspace, $this->pool, $this->loop,

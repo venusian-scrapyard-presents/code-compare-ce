@@ -17,21 +17,43 @@ class FastPath
      * @param  Closure(int, int, int, int): iterable<Block>  $later  Aligns a region, given by the
      *                                                              first line and the line after
      *                                                              the last on each side.
-     * @return Generator<int, Block>
+     * @param  bool  $mayStop  Whether to stop once many lines are done. What is returned then is the first line that
+     *                         is left on each side, and whether the walk goes on there.
+     * @return Generator<int, Block, mixed, array{int, int, bool}|null>
      */
-    public static function walk(Input $input, Closure $later): Generator
+    public static function walk(Input $input, Closure $later, bool $mayStop = false): Generator
     {
-        $leftIds = $input->left->ids;
-        $rightIds = $input->right->ids;
-        $leftImportant = $input->left->important;
-        $rightImportant = $input->right->important;
         $stopAtOrphans = $input->settings->orphansAlwaysImportant;
 
         $left = $right = 0;
         $waitingLeft = $waitingRight = 0;
         $pairs = 0;
 
+        $reachedLeft = $reachedRight = 0;
+
         while ($left < $input->left->count && $right < $input->right->count) {
+            if ($left >= $reachedLeft || $right >= $reachedRight) {
+                // The lists are let go of while they grow, or they would be copied each time.
+                $leftIds = $rightIds = $leftImportant = $rightImportant = [];
+                $input->left->reach($left + 4_096);
+                $input->right->reach($right + 4_096);
+                [$reachedLeft, $reachedRight] = [$input->left->reached, $input->right->reached];
+                [$leftIds, $rightIds] = [$input->left->ids, $input->right->ids];
+                [$leftImportant, $rightImportant] = [$input->left->important, $input->right->important];
+
+                $isSettled = $waitingLeft === $left && $waitingRight === $right;
+
+                // What was paired so far can be shown already.
+                if ($pairs > 0 && $isSettled) {
+                    yield Block::paired($waitingLeft - $pairs, $waitingRight - $pairs, $pairs);
+                    $pairs = 0;
+                }
+
+                if ($mayStop && $isSettled && $left + $right >= 2 * $input->tuning->linesAtATime) {
+                    return [$left, $right, true];
+                }
+            }
+
             $matches = $leftIds[$left] === $rightIds[$right];
             $waiting = $waitingLeft < $left || $waitingRight < $right;
 
@@ -61,7 +83,13 @@ class FastPath
                     yield Block::paired($waitingLeft - $pairs, $waitingRight - $pairs, $pairs);
                 }
 
+                $leftIds = $rightIds = $leftImportant = $rightImportant = [];
+
                 yield from $later($waitingLeft, $left, $waitingRight, $right);
+
+                [$reachedLeft, $reachedRight] = [$input->left->reached, $input->right->reached];
+                [$leftIds, $rightIds] = [$input->left->ids, $input->right->ids];
+                [$leftImportant, $rightImportant] = [$input->left->important, $input->right->important];
 
                 $pairs = 0;
             }
@@ -75,6 +103,8 @@ class FastPath
             yield Block::paired($waitingLeft - $pairs, $waitingRight - $pairs, $pairs);
         }
 
-        yield from $later($waitingLeft, $input->left->count, $waitingRight, $input->right->count);
+        $leftIds = $rightIds = $leftImportant = $rightImportant = [];
+
+        return yield from $later($waitingLeft, $input->left->count, $waitingRight, $input->right->count, $mayStop);
     }
 }

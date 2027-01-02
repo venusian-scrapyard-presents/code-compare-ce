@@ -15,7 +15,7 @@
         "ext-parallel": "^1.2",
         "jovian/topside-appkit": "^0.12.1",
         "jovian/topside-mindbrix": "^0.12.0",
-        "venusian/framework": "^0.12.0",
+        "venusian/framework": "^0.12.2",
         "venusian/probe": "^0.12.0",
         "venusian/topside": "^0.12.3"
     },

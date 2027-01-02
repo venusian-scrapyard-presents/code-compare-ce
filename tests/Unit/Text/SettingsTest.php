@@ -60,5 +60,6 @@ it('holds the specified numbers', function () {
         'nearest' => 25,
         'repeatedLimit' => 1_000,
         'sizeLimit' => 5_000,
+        'linesAtATime' => 400_000,
     ]);
 });

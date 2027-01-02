@@ -26,7 +26,7 @@ Plain PHP that compares two folders by name, size and time, takes content result
 | Class | For |
 |---|---|
 | `Settings` | How a comparison reads, pairs and judges, with its defaults. `with()` gives a changed copy |
-| `Listing`, `Entry`, `EntryKind`, `ReadError` | One folder level as plain data. `Listing::read($path, $settings)` is the only code here that touches the disk, and can run in a worker. `App\Folders\Transfers` writes to it: see [copy and move](/app/copy-and-move.md) |
+| `Listing`, `Entry`, `EntryKind`, `ReadError` | One folder level as plain data. `Listing::read($path, $settings)` is the only code in the classes of this table that touches the disk, and can run in a worker. These write to it: `App\Folders\Transfers` ([copy and move](/app/copy-and-move.md)), `Deletion` ([delete](/app/delete.md)) and `Alterations` ([the file actions](/app/file-actions.md)) |
 | `TemporaryName`, `Leftovers` | The name of the app's own temporary files, `.codecompare-` and 16 hexadecimal digits in small letters, and what a listing does with them: none is an entry, and a stale one is removed |
 | `Pairing`, `Pair`, `PairedBy`, `Names` | Pairs two listings by the ordered rules |
 | `QuickTests` | Size, time and name case |
@@ -36,6 +36,7 @@ Plain PHP that compares two folders by name, size and time, takes content result
 | `Tree` | The comparison: reading order, rows, opening and closing, visible rows, sorting, filters, results, refresh |
 | `ReadQueue`, `FolderRead`, `VisibleRows` | Parts of the tree: what waits to be read, one request to read, the flat list |
 | `Filters`, `DisplayFilter`, `FolderDisplay`, `NameFilter`, `FilterVerdict` | Which rows are compared, which are shown, and when the folders around them are |
+| `Reach`, `Tally`, `Elapsed` | How much excluding a row leaves out; files, folders and bytes of some rows on one side; a length of time in words |
 | `SortOrder`, `SortColumn`, `Side` | The order of rows, by column and side |
 | `Selection` | Selected rows, per side, and the pairs a command acts on |
 | `Count`, `SelectionCount` | Something found out by going over a selection some rows at a time; what a selection comes to |
@@ -72,6 +73,7 @@ foreach ($selection->pairs() as $row) {
 
 - `open()`, `close()`, `toggle()`, `openBeneath()`, `closeBeneath()`, `openAll()` and `closeAll()` change what is visible. Opening an unread folder asks for it first, and it opens when it arrives, so call `nextReads()` afterward.
 - `refresh()` re-reads the open folders; `refresh($rows)` the given ones with every folder read beneath them, and `readAgain($folders)` the given folders alone. Call `nextReads()` afterward. A Full Refresh is a new `Tree`.
+- `ignore($rows, true)` has rows count as the same with all that is beneath them, for as long as they are in the tree. `at($path, $side)` is the row at a path, as far as its folders are read.
 - `stop()` abandons all reading. Folders left unread stay unknown until they are opened; `read([$tree->root])` takes the scan up again.
 - `applyFilters()`, `sort()` and `applySettings()` take a new value object. `applySettings()` accepts only settings that decide a status; one that changes what is read or paired needs a new `Tree`.
 - `row($id)` is null for a row that has left the tree. `record()`, `arrive()` and `Selection::rows()` pass over such rows.

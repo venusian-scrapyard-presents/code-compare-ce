@@ -18,6 +18,9 @@ class RecoverPair implements ShouldPool
      */
     public function handle(): RecoveredPair
     {
-        return $this->source->read();
+        $recovered = $this->source->read();
+        $recovered->pair->comparison->giveAway();
+
+        return $recovered;
     }
 }

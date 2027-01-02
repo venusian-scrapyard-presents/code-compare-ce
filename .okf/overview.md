@@ -45,7 +45,7 @@ How it is built is in the [design](/design/application.md).
 
 | Package | For | Comes from |
 |---|---|---|
-| `venusian/framework` `^0.12.0` | The application, console, worker pools, models, sketches | Packagist |
+| `venusian/framework` `^0.12.2` | The application, console, worker pools, models, sketches | Packagist |
 | `venusian/topside` `^0.12.3` | Windows, the toolkit contracts, Sharp views, drawing, fonts, input | path repository `../../venusian/topside` |
 | `jovian/topside-appkit` `^0.12.1` | The AppKit toolkit, the toolkit the walk is proven on | path repository |
 | `jovian/topside-mindbrix` `^0.12.0` | The painter for canvases | path repository |

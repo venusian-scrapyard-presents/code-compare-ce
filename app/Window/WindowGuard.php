@@ -3,6 +3,7 @@
 namespace App\Window;
 
 use App\Workspace\DiskCheck;
+use App\Workspace\FilesInHand;
 use App\Workspace\FileWatch;
 use App\Workspace\FolderComparison;
 use App\Workspace\Leaving;
@@ -33,14 +34,30 @@ class WindowGuard
         // A window that may close at once does so by itself, without anything being asked here.
         $workspace->onChange(function () use ($workspace, $navigator, $leaving): void {
             if ($navigator->attached('main')) {
-                $navigator->kit('main')->confirmClose($leaving->hasToAsk($workspace->tabs));
+                $navigator->kit('main')->confirmClose($leaving->holdsTheApp());
             }
         });
 
-        $this->app['signals']->listen(WindowCloseRequested::class, function (WindowCloseRequested $request) use ($workspace, $navigator, $leaving): void {
+        $this->app['signals']->listen(WindowCloseRequested::class, function (WindowCloseRequested $request) use ($navigator, $leaving): void {
             if ($request->window === 'main' && $navigator->attached('main')) {
-                $leaving->settle($workspace->tabs, fn () => $navigator->kit('main')->window()->close());
+                $leaving->quit(fn () => $navigator->kit('main')->window()->close());
             }
+        });
+
+        // Told to stop by the system or from a terminal, the app finishes the files in hand. Nobody is asked then.
+        $loop = $this->app->get('event-loop');
+        $files = $this->app->make(FilesInHand::class);
+        $loop->onStopSignal(function (int $signal) use ($loop, $files): bool {
+            if (! $files->areThere()) {
+                return false;
+            }
+
+            // On a Mac the signal is still held back by the workers, and would end the app as they let it in.
+            pcntl_signal($signal, SIG_IGN);
+            pcntl_signal($signal, SIG_DFL);
+            $files->finish(fn () => $loop->stop(128 + $signal));
+
+            return true;
         });
 
         $this->app['signals']->listen(WindowFocused::class, function (WindowFocused $focused) use ($workspace, $check): void {

@@ -2,7 +2,7 @@
 
 namespace App\Text\Editing;
 
-use App\Text\Alignment\Block;
+use App\Text\RowRuns;
 use App\Text\Document;
 use App\Text\Saving\TextFile;
 use App\Text\Settings;
@@ -16,7 +16,7 @@ readonly class FinishedReload
 {
     /**
      * @param  TextFile  $file  The side's file as it was found.
-     * @param  list<Block>  $blocks
+     * @param  RowRuns  $rows  The rows of the whole pair, compared.
      * @param  int  $state  The state of the comparison when this was asked for.
      * @param  int  $saves  How often the side had been saved by then.
      */
@@ -24,7 +24,7 @@ readonly class FinishedReload
         public Side $side,
         public TextFile $file,
         public Document $document,
-        public array $blocks,
+        public RowRuns $rows,
         public Settings $settings,
         public int $state,
         public int $saves,

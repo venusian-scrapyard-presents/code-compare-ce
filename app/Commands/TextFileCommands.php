@@ -53,6 +53,11 @@ class TextFileCommands
                 fn (TextComparison $text) => ! is_null($text->editing) && ! $text->isBusy(),
                 beginsSection: false,
             ),
+            $this->command(
+                'text.swap', 'Swap Sides', Group::ACTIONS, null,
+                fn (Workspace $workspace, Tab $tab) => $this->unsaved->settle([$tab], fn () => $workspace->swapTexts($tab)),
+                fn (TextComparison $text) => ! $text->isBusy() && $text->session->left !== $text->session->right,
+            ),
         ];
     }
 
@@ -84,7 +89,7 @@ class TextFileCommands
      * @param  Closure(Workspace, Tab): mixed  $run
      * @param  Closure(TextComparison): bool  $enabled
      */
-    private function command(string $id, string $title, Group $group, string $shortcut, Closure $run, Closure $enabled, bool $beginsSection = true): Command
+    private function command(string $id, string $title, Group $group, ?string $shortcut, Closure $run, Closure $enabled, bool $beginsSection = true): Command
     {
         return new Command(
             id: $id,

@@ -9,7 +9,8 @@ use Closure;
  * Asks everything there is to ask before tabs go: closing one, going home, and quitting.
  *
  * A run that is under way, comparing contents or copying, comes first, because a Cancel there must find every
- * text as it was. Unsaved text comes after it. Nothing is stopped here: a run ends when its tab goes.
+ * text as it was. Unsaved text comes after it. A run ends when its tab goes; when the app ends, it is stopped
+ * here, and the files that are being changed are finished first.
  */
 class Leaving
 {
@@ -17,6 +18,7 @@ class Leaving
         private readonly Workspace $workspace,
         private readonly Questions $questions,
         private readonly UnsavedText $unsaved,
+        private readonly FilesInHand $files = new FilesInHand,
     ) {}
 
     /**
@@ -30,6 +32,24 @@ class Leaving
         if (! $this->questions->isAsking()) {
             $this->ask(array_values(array_filter($tabs, $this->isRunning(...))), $tabs, $this->workspace->active, $then);
         }
+    }
+
+    /**
+     * End the app: go on once the user agrees and no file is being changed any more.
+     *
+     * @param  Closure(): void  $then
+     */
+    public function quit(Closure $then): void
+    {
+        $this->settle($this->workspace->tabs, fn () => $this->files->finish($then));
+    }
+
+    /**
+     * Whether the app cannot end at once.
+     */
+    public function holdsTheApp(): bool
+    {
+        return $this->hasToAsk($this->workspace->tabs) || $this->files->areThere();
     }
 
     /**
@@ -69,6 +89,16 @@ class Leaving
     {
         $transfer = array_find($tab->content->runs, fn (ShownRun $shown) => $shown instanceof TransferRun && ! $shown->isOver());
         $left = array_sum(array_map(fn (ShownRun $shown) => $shown->isOver() ? 0 : $shown->progress()->remaining(), $tab->content->runs));
+
+        $change = array_find($tab->content->runs, fn (ShownRun $shown) => ! $shown instanceof ContentRun && ! $shown->isOver());
+
+        if (is_null($transfer) && ! is_null($change)) {
+            return new Question(
+                "Stop “{$change->name()}”?",
+                "“{$tab->title()}” is still at it, ".$this->left($left, 'item').'. What was done so far stays done, and what is being done now is finished first.',
+                ['Stop', 'Cancel'],
+            );
+        }
 
         if (is_null($transfer)) {
             return new Question(

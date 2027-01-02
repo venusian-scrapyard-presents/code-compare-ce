@@ -93,6 +93,6 @@ class Transfers extends TabRuns
 
     protected function over(Tab $tab, FolderComparison $comparison, ShownRun $shown): void
     {
-        $this->rows->lookAgain($tab, $shown->run);
+        $this->rows->lookAgain($tab, [$shown->run]);
     }
 }

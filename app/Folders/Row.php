@@ -49,6 +49,9 @@ class Row
     /** Whether the names of the children are told apart by letter case. */
     public bool $namesAreCaseSensitive = false;
 
+    /** Whether the user wants it, and all that is beneath it, to count as the same. */
+    public bool $isMarkedIgnored = false;
+
     /** What the children add up to; null for anything but a folder. */
     public ?Totals $beneath;
 
@@ -85,6 +88,14 @@ class Row
     public function hasContentsToCompare(): bool
     {
         return $this->pair->kind() === EntryKind::FILE && is_null($this->pair->onlySide());
+    }
+
+    /**
+     * Whether it counts as the same whatever it holds: it was marked so, or a folder that it is in was.
+     */
+    public function isIgnored(): bool
+    {
+        return $this->isMarkedIgnored || ($this->parent?->isIgnored() ?? false);
     }
 
     public function isBeingRead(): bool
@@ -246,6 +257,7 @@ class Row
 
         return match (true) {
             ! $isUnknown && $this->dependsOnContents() => null,
+            $this->isIgnored() => Status::SAME,
             ! is_null($side = $this->pair->onlySide()) => Status::orphan($side),
             $isUnknown => Status::UNKNOWN,
             default => Status::SAME,

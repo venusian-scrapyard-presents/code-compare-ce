@@ -32,7 +32,7 @@ The framework's files below are its 0.12 defaults as the skeleton shipped them, 
 | `filesystems.php` | Disks: local, public, s3. |
 | `hashing.php` | bcrypt / argon. |
 | `http.php` | Async driver: auto, curl, pcurl. |
-| `io-pools.php` | Event loop pace and mail handler, waiter backend, promise engine, process/thread workers. |
+| `io-pools.php` | Event loop pace and mail handler, waiter backend, promise engine, process/thread workers. The app's work runs on the thread workers, four of them unless `IO_POOLS_THREAD_WORKERS` says otherwise. |
 | `logging.php` | Channels: stack, single, daily, stderr, syslog, errorlog, null. |
 | `queue.php` | Connections, batching, failed jobs. |
 | [`recovery.php`](../config/recovery.php) | The app's own: the folder for unsaved text and how often it is written. See [recovery](app/recovery.md). |

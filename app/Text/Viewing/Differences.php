@@ -70,7 +70,6 @@ class Differences
      */
     public function nextSection(int $row, int $direction, VisibleRows $rows): ?RowRange
     {
-        $list = $rows->rows();
         $here = $row >= 0 && $row < count($this->comparison) ? $this->sectionAt($row) : null;
         $from = match (true) {
             is_null($here) => $row,
@@ -78,13 +77,9 @@ class Differences
             default => $here->from,
         };
 
-        for ($at = $this->placeIn($list, $from, $direction); isset($list[$at]); $at += $direction) {
-            if ($this->isDifference($list[$at])) {
-                return $this->sectionAt($list[$at]);
-            }
-        }
+        $next = $this->nextShown($from, $direction, $rows);
 
-        return null;
+        return is_null($next) ? null : $this->sectionAt($next);
     }
 
     /**
@@ -106,13 +101,28 @@ class Differences
             }
         }
 
-        $list = $rows->rows();
+        if (is_null($next = $this->nextShown($row, $direction, $rows))) {
+            return null;
+        }
 
-        for ($at = $this->placeIn($list, $row, $direction); isset($list[$at]); $at += $direction) {
-            if ($this->isDifference($list[$at])) {
-                $pieces = $this->marks($list[$at])->pieces($side) ?: [0];
+        $pieces = $this->marks($next)->pieces($side) ?: [0];
 
-                return [$list[$at], $direction > 0 ? $pieces[0] : array_last($pieces)];
+        return [$next, $direction > 0 ? $pieces[0] : array_last($pieces)];
+    }
+
+    /**
+     * The next row that is a difference and is shown below a row, or the one above it for -1.
+     */
+    private function nextShown(int $row, int $direction, VisibleRows $rows): ?int
+    {
+        while (! is_null($next = $this->comparison->nextDifference($row, $direction, $this->ignoringUnimportant))) {
+            if ($rows->has($next)) {
+                return $next;
+            }
+
+            // It is hidden, so the next row that is shown decides whether the search goes on from there.
+            if (is_null($row = $rows->next($next, $direction)) || $this->isDifference($row)) {
+                return $row;
             }
         }
 
@@ -158,8 +168,8 @@ class Differences
         $counts = [0, 0];
         $strongest = LineResult::SAME;
 
-        foreach ($this->comparison->rows() as $row) {
-            $result = $this->ignoringUnimportant && $row->result !== LineResult::IMPORTANT ? LineResult::SAME : $row->result;
+        foreach ($this->comparison->runs()->runs() as [, , , , $found]) {
+            $result = $this->ignoringUnimportant && $found !== LineResult::IMPORTANT ? LineResult::SAME : $found;
 
             if ($result === LineResult::SAME || $result === LineResult::UNKNOWN) {
                 $counts = $this->counted($counts, $strongest);
@@ -183,23 +193,6 @@ class Differences
             LineResult::IMPORTANT => [$counts[0] + 1, $counts[1]],
             default => [$counts[0], $counts[1] + 1],
         };
-    }
-
-    /**
-     * Where to go on in a list of rows from a row that may not be in it.
-     *
-     * @param  list<int>  $list
-     */
-    private function placeIn(array $list, int $row, int $direction): int
-    {
-        [$low, $high] = [0, count($list)];
-
-        while ($low < $high) {
-            $middle = intdiv($low + $high, 2);
-            ($direction > 0 ? $list[$middle] <= $row : $list[$middle] < $row) ? $low = $middle + 1 : $high = $middle;
-        }
-
-        return $direction > 0 ? $low : $low - 1;
     }
 
     private function compare(int $row, ?Line $left, ?Line $right): Marks

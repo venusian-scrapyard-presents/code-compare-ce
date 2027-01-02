@@ -45,26 +45,28 @@ readonly class ThumbnailScene
 
         [$first] = $layout->rowsOf(0);
         [, $end] = $layout->rowsOf($points - 1);
-        $rows = $editing->comparison->rows($first, $end - $first);
+        $states = [];
+
+        foreach ([[Side::LEFT, $left], [Side::RIGHT, $right]] as [$side, $edited]) {
+            foreach ($edited as $line => $state) {
+                $row = $editing->comparison->rowOf($side, $line);
+
+                if ($row >= $first && $row < $end && ($states[$row] ?? null) !== EditState::EDITED) {
+                    $states[$row] = $state;
+                }
+            }
+        }
+
+        ksort($states);
+        $rows = array_keys($states);
+        $next = 0;
 
         for ($point = 0; $point < $points; $point++) {
             [$from, $to] = $layout->rowsOf($point);
             $color = null;
 
-            for ($index = $from - $first; $index < $to - $first; $index++) {
-                $row = $rows[$index];
-                $states = [
-                    is_null($row->left) ? null : $left[$row->left] ?? null,
-                    is_null($row->right) ? null : $right[$row->right] ?? null,
-                ];
-
-                if ($states[0] === EditState::EDITED || $states[1] === EditState::EDITED) {
-                    $color = 'line-edited';
-
-                    break;
-                }
-
-                $color = $states === [null, null] ? $color : 'line-saved';
+            for (; isset($rows[$next]) && $rows[$next] < $to; $next++) {
+                $color = $color === 'line-edited' || $states[$rows[$next]] === EditState::EDITED ? 'line-edited' : 'line-saved';
             }
 
             $last = array_key_last($edits);
@@ -96,23 +98,20 @@ readonly class ThumbnailScene
 
         [$first] = $layout->rowsOf(0);
         [, $end] = $layout->rowsOf($points - 1);
-        $rows = $comparison->rows($first, $end - $first);
 
         for ($point = 0; $point < $points; $point++) {
             [$from, $to] = $layout->rowsOf($point);
             $strongest = [null, null];
 
-            for ($index = $from - $first; $index < $to - $first; $index++) {
-                $row = $rows[$index];
-                $isImportant = $row->result === LineResult::IMPORTANT;
-
-                if (! $isImportant && ($ignoringUnimportant || $row->result === LineResult::SAME || $row->result === LineResult::UNKNOWN)) {
+            foreach ($comparison->runs()->runs($from, $to - $from) as [, , $left, $right, $result]) {
+                if (! Comparison::isDifference($result, $ignoringUnimportant)) {
                     continue;
                 }
 
-                $isOrphan = is_null($row->left) || is_null($row->right);
+                $isImportant = $result === LineResult::IMPORTANT;
+                $isOrphan = is_null($left) || is_null($right);
 
-                foreach ([$row->left, $row->right] as $side => $line) {
+                foreach ([$left, $right] as $side => $line) {
                     if (! is_null($line) && (is_null($strongest[$side]) || ($isImportant && ! $strongest[$side][0]))) {
                         $strongest[$side] = [$isImportant, $isOrphan];
                     }

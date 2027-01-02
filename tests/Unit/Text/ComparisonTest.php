@@ -168,10 +168,10 @@ it('hands rows over as they are aligned', function () {
     $building = $comparison->build();
 
     expect($comparison)->toHaveCount(0)
-        ->and($building->current())->toBe(300)
-        ->and($comparison)->toHaveCount(300)
+        ->and($building->current())->toBe(256)
+        ->and($comparison)->toHaveCount(256)
         ->and($comparison->isComplete())->toBeFalse()
-        ->and($comparison->row(299)->result)->toBe(LineResult::SAME);
+        ->and($comparison->row(255)->result)->toBe(LineResult::SAME);
 
     $counts = [...$building];
 

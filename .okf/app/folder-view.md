@@ -20,7 +20,7 @@ sources:
     title: The folder commands
   - id: tests
     resource: ../../tests/Unit/Drawing
-    title: Unit tests; also in tests/Unit/Workspace, tests/Unit/Commands and tests/Feature/FolderComparisonTest.php
+    title: Unit tests; also in tests/Feature/Workspace, tests/Feature/Commands, tests/Feature/FolderViewTest.php and tests/Feature/FolderComparisonTest.php
   - id: sketch
     resource: ../../app/Runner/Sketches/FolderView.php
     title: The folder-view sketch
@@ -44,7 +44,7 @@ sources:
 | `Drawing\Sheet` | The surface, its painter, and one painting a turn of the loop at the most |
 | `Drawing\FolderLayout`, `Place`, `Part` | Where everything is, and what is at a point |
 | `Drawing\FolderScene`, `RowLook`, `CellLook`, `Mark`, `GutterMark` | What is shown at one moment, as plain values |
-| `Drawing\FolderPainter`, `Shapes` | Draws a scene; the marks, from paths |
+| `Drawing\FolderPainter`, `Shapes`, `Expander` | Draws a scene; the marks, from paths; what stands before a folder to open and close it |
 | `Drawing\Lettering`, `Format`, `Palette` | Lines of text and cutting them; sizes, times and counts; colors from the config |
 | `Commands\FolderCommands` | The commands, and which are in a row's context menu |
 | `Folders\Tally` | Files, folders and bytes of some rows on one side; `FolderComparison::tallyOn()` gives the status bar's |
@@ -65,7 +65,7 @@ A view renders once for many changes, counts once, and says that the selection c
 
 # What the keys do
 
-The system turns keys into editing commands and motions, and what each does in a view is in `App\Views\FolderKeys` and `App\Views\TextKeys`: a move of the current row or the caret through the browser, an edit through the editor, or a command of the app. They answer with a `KeyEffect`, from which the view knows whether to show the selection or the text again. They need no view and no window, and `tests/Unit/Views/KeysTest.php` holds them.
+The system turns keys into editing commands and motions, and what each does in a view is in `App\Views\FolderKeys` and `App\Views\TextKeys`: a move of the current row or the caret through the browser, an edit through the editor, or a command of the app. They answer with a `KeyEffect`, from which the view knows whether to show the selection or the text again. They need no view and no window, and `tests/Feature/Views/KeysTest.php` holds them.
 
 # What a view leaves behind
 
@@ -75,7 +75,7 @@ Nothing. Both compare views listen through `App\Workspace\Hearing`, which hands 
 
 `FolderReader::follow($tab)` begins the tab's comparison and answers its tree from then on, until the tab closes. The component calls it when its canvas is attached. After that nothing has to be told to read: whoever opens a folder or refreshes calls `touch()`, and the reader takes the tree's `nextReads()`.[^workspace]
 
-- Each side of a folder is one gig, `App\Gigs\ReadFolder`, on the process pool. Four folders are read at a time.
+- Each side of a folder is one gig, `App\Gigs\ReadFolder`, on the framework's pool of worker threads. Four folders are read at a time.
 - Listings go on the tree on the loop's next turn. The workspace is told at most every 50 ms.
 - A folder no worker could read counts as one that could not be opened.
 - A comparison with one folder still missing is not begun, and that pane says "Drop a folder here".
@@ -85,13 +85,15 @@ All four workers are started when a comparison begins, so that the first run of 
 
 # Commands
 
-All belong to folder tabs. Only Copy and Move change files on disk, and they ask first.[^commands]
+All belong to folder tabs.[^commands] These change what is on disk: copying and moving, to the other side or to a folder, [Delete](delete.md), and Rename, Attributes, Touch, New Folder and Synchronize of the [file actions](file-actions.md). Each shows a dialog first, and changes nothing until the user agrees.
 
 | Menu | Commands |
 |---|---|
 | Edit | Select All Rows (Primary+A), Select All Files (Primary+Shift+A), Select Left Side Only, Select Right Side Only, Invert Selection |
 | View | Show All, Show Differences, Show Same (Primary+1, 2, 3), Ignore Unimportant Differences, Always Show Folders, Compare Files and Folder Structure, Only Compare Files, Open Folder, Close Folder, Open Subfolders, Close Subfolders, Expand All, Collapse All |
-| Actions | Open, Compare Contents…, Copy to Left, Copy to Right, Move to Left…, Move to Right…, Next Difference and Previous Difference (Ctrl+Alt+Down and Up), Refresh (Primary+R), Refresh Selection, Stop, Swap Sides |
+| Actions | Open, Compare Contents…, Copy to Left, Copy to Right, Move to Left…, Move to Right…, Delete… (Primary+Backspace), Next Difference and Previous Difference (Ctrl+Alt+Down and Up), Refresh (Primary+R), Refresh Selection, Stop, Swap Sides, Compare To…, Copy to Folder…, Move to Folder…, Rename…, Attributes…, Touch…, Exclude…, New Folder…, Copy Filename, Ignored, File Compare Report… |
+| The menu of a row only | Open With ▸ Default Application, Other Application…, Show in Finder; Synchronize ▸ Update Right…, Update Left…, Update Both…, Mirror to Right…, Mirror to Left… |
+| The toolbar only | The other ways to show differences, under [Diffs](toolbars.md) |
 
 `Command` has two more parts for them: `checked`, which makes the menu item one with a check mark, and `beginsSection`, which draws a line above it. `App\Window\CommandMenus` connects the menus to the registry; a sketch that shows commands calls its `connect()` before the window opens. The bar above the paths is in [toolbars](toolbars.md).
 
@@ -144,7 +146,7 @@ Without a window, 1164 by 600 points at scale 2: 34 ms, of which the app's own p
 
 # What it waits on
 
-- **Copy Filename** and **Browse** are not built. Topside has the clipboard and the folder chooser they need.
+- **Browse**, choosing a side of the comparison in a folder chooser, is not built. Topside has the chooser it needs.
 
 [^component]: The FolderView component
 [^workspace]: FolderBrowser, FolderReader, Viewport and FolderComparison

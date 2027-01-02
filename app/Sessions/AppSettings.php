@@ -4,6 +4,7 @@ namespace App\Sessions;
 
 use App\Folders\Contents\Method;
 use App\Models\StoredSetting;
+use App\Text\Settings as TextRules;
 use InvalidArgumentException;
 
 /**
@@ -53,13 +54,13 @@ class AppSettings
     }
 
     /**
-     * Whether the app is light, dark, or as the system is. Light until something else is chosen.
+     * Whether the app is light, dark, or as the system is. Dark until something else is chosen.
      */
     public function appearance(): AppearanceChoice
     {
         $stored = $this->recall('appearance');
 
-        return (is_string($stored) ? AppearanceChoice::tryFrom($stored) : null) ?? AppearanceChoice::LIGHT;
+        return (is_string($stored) ? AppearanceChoice::tryFrom($stored) : null) ?? AppearanceChoice::DARK;
     }
 
     public function rememberAppearance(AppearanceChoice $choice): void
@@ -109,6 +110,19 @@ class AppSettings
     public function rememberKeepsBackups(bool $keeps): void
     {
         $this->remember('keeps_backups', $keeps);
+    }
+
+    /**
+     * The rules a new text comparison begins with. Whether unimportant differences are shown is not one of them.
+     */
+    public function textRules(): TextRules
+    {
+        return SettingsCodec::read(TextRules::class, $this->recall('text_rules'));
+    }
+
+    public function rememberTextRules(TextRules $rules): void
+    {
+        $this->remember('text_rules', SettingsCodec::write($rules->with(ignoreUnimportant: false)));
     }
 
     /**

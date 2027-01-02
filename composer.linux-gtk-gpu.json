@@ -16,7 +16,7 @@
         "jovian/topside-blend2d": "^0.12.1",
         "jovian/topside-gtk": "^0.12.2",
         "jovian/topside-vulkan": "^0.12.1",
-        "venusian/framework": "^0.12.0",
+        "venusian/framework": "^0.12.2",
         "venusian/probe": "^0.12.0",
         "venusian/topside": "^0.12.3"
     },

@@ -26,6 +26,8 @@
         </include>
     </source>
     <php>
+        <!-- What the app runs with. Booting it sets this, and a test must not depend on which came before it. -->
+        <ini name="memory_limit" value="2G"/>
         <env name="APP_ENV" value="testing" force="true"/>
         <env name="NO_COLOR" value="1" force="true"/>
         <env name="TERM" value="dumb" force="true"/>

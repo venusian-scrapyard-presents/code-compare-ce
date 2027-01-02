@@ -7,6 +7,7 @@ use App\Sessions\TextFilter;
 use App\Text\Editing\EditableComparison;
 use App\Text\Encoding;
 use App\Text\Recovery\LostComparison;
+use App\Text\RowRuns;
 use App\Text\Saving\TextFile;
 use App\Text\Side;
 use App\Text\Viewing\CopyButtons;
@@ -72,6 +73,9 @@ class TextComparison extends Comparison
 
     /** The bar whose menu was opened last, by the first row it hides. */
     public ?int $bar = null;
+
+    /** @var array<string, Encoding> The encodings the files are read in to begin with, where the user chose one, by the side's name. */
+    private array $encodings = [];
 
     /** @var array<string, string> Why a side could not be read, by the side's name. */
     private array $errors = [];
@@ -162,6 +166,44 @@ class TextComparison extends Comparison
     }
 
     /**
+     * Take over what was known of the same two files in a comparison that had them on the other sides, and
+     * how they were shown.
+     */
+    public function turnFrom(self $before): void
+    {
+        $this->new = [];
+
+        foreach (Side::cases() as $side) {
+            $was = $side->other();
+            $file = $before->editing?->file($was);
+
+            if ($before->isNew($was) || $file?->isNew()) {
+                $this->new[] = $side;
+            }
+
+            if (! is_null($chosen = is_null($file) ? $before->encoding($was) : $file->chosen)) {
+                $this->encodings[$side->name] = $chosen;
+            }
+
+            if (isset($before->binariesAllowed[$was->name])) {
+                $this->binariesAllowed[$side->name] = true;
+            }
+        }
+
+        $this->origin = $before->origin;
+        $this->share = $before->share;
+        $this->show($before->display);
+    }
+
+    /**
+     * The encoding a side is first read in, or null for the one its bytes show.
+     */
+    public function encoding(Side $side): ?Encoding
+    {
+        return $this->encodings[$side->name] ?? null;
+    }
+
+    /**
      * Take the texts, with the caret at the start.
      */
     public function load(EditableComparison $editing): void
@@ -170,6 +212,40 @@ class TextComparison extends Comparison
         $this->selection = new Selection;
         $this->errors = [];
         $this->replaced();
+    }
+
+    /**
+     * Take the texts while their rows are still being found. They can be looked at, and what is done to them waits.
+     */
+    public function preview(EditableComparison $growing): void
+    {
+        $this->load($growing);
+    }
+
+    /**
+     * More rows were found below those that are shown.
+     */
+    public function grow(RowRuns $rows): void
+    {
+        $this->editing->comparison->grow($rows);
+        $this->arrange();
+    }
+
+    /**
+     * Every row was found. Nothing that was shown changes, and the caret and the scroll position stay.
+     */
+    public function complete(EditableComparison $editing): void
+    {
+        $this->editing = $editing;
+        $this->arrange();
+    }
+
+    /**
+     * Let go of texts whose rows were not all found.
+     */
+    public function abandon(): void
+    {
+        [$this->editing, $this->rows, $this->differences, $this->selection, $this->sections] = [null, null, null, null, [0, 0]];
     }
 
     /**
@@ -504,14 +580,8 @@ class TextComparison extends Comparison
 
     private function measureLines(): void
     {
-        $texts = function () {
-            foreach (Side::cases() as $side) {
-                foreach ($this->editing->comparison->document($side)->lines() as $line) {
-                    yield $line->text;
-                }
-            }
-        };
-
-        $this->columns = new Ruler(tabStop: $this->ruler->tabStop)->widest($texts());
+        $ruler = new Ruler(tabStop: $this->ruler->tabStop);
+        $comparison = $this->editing->comparison;
+        $this->columns = max($comparison->left->widest($ruler), $comparison->right->widest($ruler));
     }
 }

@@ -28,7 +28,9 @@ sources:
 | Linux arm64, Qt, CPU | `linux-qt-cpu` | Qt 6 | Blend2D |
 | Linux x86_64, Qt, CPU | `linux-qt-cpu` | Qt 6 | Blend2D |
 
-All are built against thread-safe PHP 8.6. A Linux package is for Ubuntu 24.04 and 26.04 both.
+All are built against thread-safe PHP 8.6. A Linux package is for the Ubuntu it was built on. The app uses `intl`, and the build links that to the system's ICU: 74 on 24.04, 78 on 26.04. The release workflow builds on 24.04 only and its install check asks for both, so a tag stops there until the workflow builds for each.
+
+On 2027-01-01 the four x86_64 packages were built for both on gamingpc. Those for 26.04 came from a private copy of `venusian/build` whose `build-env/Dockerfile` begins `FROM ubuntu:26.04`, with an image and volumes of their own names. Build from a folder with a `.git`, or what `.gitattributes` leaves out is packed too.
 
 # A recipe
 

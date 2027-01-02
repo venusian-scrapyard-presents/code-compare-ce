@@ -3,6 +3,8 @@
 namespace App\Text\Editing;
 
 use App\Text\Alignment\Input;
+use App\Text\Comparison;
+use App\Text\Document;
 use App\Text\RowRange;
 use App\Text\Settings;
 
@@ -14,14 +16,14 @@ use App\Text\Settings;
 readonly class PendingAlignment
 {
     /**
-     * @param  list<string>  $left  The text of each left line on the rows.
-     * @param  list<string>  $right
+     * @param  Document|list<string>  $left  The left side, or the text of each left line on the rows.
+     * @param  Document|list<string>  $right
      * @param  RowRange|null  $range  The rows, or null for the whole pair.
      * @param  int  $state  The state of the comparison the lines were taken from.
      */
     public function __construct(
-        public array $left,
-        public array $right,
+        public Document|array $left,
+        public Document|array $right,
         public Settings $settings,
         public ?RowRange $range,
         public int $state,
@@ -29,6 +31,10 @@ readonly class PendingAlignment
 
     public function find(): FoundAlignment
     {
+        if ($this->left instanceof Document) {
+            return new FoundAlignment([], $this->settings, null, $this->state, Comparison::of($this->left, $this->right, $this->settings)->runs());
+        }
+
         $blocks = $this->settings->alignment->aligner()->align(Input::ofTexts($this->left, $this->right, $this->settings));
 
         return new FoundAlignment(iterator_to_array($blocks, false), $this->settings, $this->range, $this->state);

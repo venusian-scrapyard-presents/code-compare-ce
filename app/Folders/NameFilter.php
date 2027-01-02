@@ -108,6 +108,22 @@ class NameFilter implements Stringable
     }
 
     /**
+     * A copy that leaves out more.
+     *
+     * @param  list<string>  $files  Masks for files.
+     * @param  list<string>  $folders  Masks for folders.
+     */
+    public function excluding(array $files, array $folders): self
+    {
+        return new self(
+            $this->includeFiles,
+            array_values(array_unique([...$this->excludeFiles, ...$files])),
+            $this->includeFolders,
+            array_values(array_unique([...$this->excludeFolders, ...$folders])),
+        );
+    }
+
+    /**
      * Whether a name is that of the file the Finder keeps in a folder for itself.
      */
     public static function isFindersOwn(string $name): bool

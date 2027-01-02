@@ -20,7 +20,7 @@ sources:
     title: CommandServiceProvider and CommandMenuBar
   - id: tests
     resource: ../../tests/Feature/CommandsTest.php
-    title: Commands end to end; unit tests are in tests/Unit/Sessions, Workspace and Commands
+    title: Commands end to end; also in tests/Feature/Sessions, Workspace and Commands, and tests/Unit/Sessions
   - id: design
     resource: /design/application.md
     title: CodeCompare 0.12.0 application design
@@ -38,9 +38,9 @@ sources:
 | `Session`, `SessionKind` | One comparison: two paths, settings, a name if the user gave one, when it was opened. `title()` is the name to show |
 | `FolderSettings`, `Columns` | Comparison rules, filters, sort order, columns |
 | `TextSettings`, `TextFilter` | Comparison rules and which rows are shown |
-| `Sessions` | The list: `recent()`, `remember()` (to the top), `update()` (settings, in place), `forget()` |
-| `AppSettings` | Window frame, home panel width, last content comparison choices, recent folders |
-| `WindowFrame`, `ContentCompareChoice` | Two of those. `WindowFrame` is where the main window was left and how large |
+| `Sessions` | The list: `all()`, `recent()` of one kind, `remember()` (to the top), `update()` (settings, in place), `forget()` |
+| `AppSettings` | Window frame, home panel width, appearance, last content comparison choices, the rules new text comparisons begin with, whether a deletion goes to the trash, whether backups are kept, recent folders |
+| `WindowFrame`, `ContentCompareChoice` | Two of those. `WindowFrame` is where the main window was left and how large. The appearance is an `AppearanceChoice` |
 | `SettingsCodec` | Settings objects to arrays and back, by their constructors' parameters |
 
 ```php
@@ -60,11 +60,13 @@ The tables are `sessions` and `app_settings`. `main.use_database` is on, so the 
 | Call | Does |
 |---|---|
 | `$tabs`, `$active`, `tab($id)` | What is open |
+| `textSession($left, $right)` | A session of two files by the rules new ones begin with. Every text comparison that is not a remembered one is made with it |
 | `start($session)` | Opens it in the active tab when that shows home, otherwise in a new one |
-| `openRow($folderTab, $row)` | Opens a file of a folder comparison as text, or goes to the tab that has it. On a side without the file there is a new one |
+| `openRow($folderTab, $row)` | Opens a file of a folder comparison as text, or goes to the tab that has it, on whichever sides. On a side without the file there is a new one |
 | `recover($lost)`, `tabWith($left, $right)` | Opens a comparison with its [recovered text](recovery.md); the tab that compares two files |
-| `folderTabOf($tab)`, `rowOf($tab)` | Where a text tab came from, or null when that is gone |
+| `folderTabOf($tab)`, `rowOf($tab)` | Where a text tab came from, its `Origin`, or null when that is gone |
 | `changeSession($tab, $session)` | Other settings keep what was loaded. Another path begins a new comparison in the tab |
+| `swapTexts($tab)` | Exchanges the two files of a text comparison. They are read again, and the tab is still its row's |
 | `newTab()`, `activate()`, `next()`, `previous()`, `home()`, `close()` | The tab commands |
 | `touch($tab)` | Says that something a view or a command depends on has changed, such as the selection |
 | `onChange($listener)` | Hears a `Change` and its `Tab` after each change. Returns a closure that stops it |
@@ -96,10 +98,13 @@ $registry->isEnabled('folders.compare-contents');
 $registry->run('folders.compare-contents');     // false when it was not enabled
 ```
 
-A stage puts its commands in a class like `TabCommands` and adds them to the registry in `CommandServiceProvider`. The menu bar follows. A view that changes what a command depends on calls `Workspace::touch()`.
+A `Submenu` in the menu of a row stands for several commands, and opens to show them.
+
+A stage puts its commands in a class like `TabCommands` and adds them to the `Registry` in `CommandServiceProvider`. The menu bar follows. A view that changes what a command depends on calls `Workspace::touch()`.
 
 | Id | Shortcut | Enabled |
 |---|---|---|
+| `app.quit` | Primary+Q | Always. See [editing in the text view](text-editing-view.md) |
 | `app.settings` | Primary+, | Always. See [settings](settings.md) |
 | `tabs.new` | Primary+T | Always |
 | `tabs.close` | Primary+W | Unless the only tab is home |
@@ -124,9 +129,9 @@ A stage puts its commands in a class like `TabCommands` and adds them to the reg
 | The list is ordered by a number that grows, not by time | A clock can be set back, and two sessions can start in one second |
 | A session with an empty side is not remembered | There is nothing to open again |
 | A file opened from a folder comparison is not remembered | It is found through its folder comparison, and each double-click would push another entry out |
-| Each kind has its own limit of 20, and named sessions are not counted | Text comparisons must not push folder comparisons out of the list home shows. A named session was kept on purpose |
+| Each kind has its own limit of 20, and named sessions are not counted | Home lists both, and text comparisons must not push folder comparisons out of it. A named session was kept on purpose |
 | Equal names with a farther parent that differs show as `old/…/src` | The nearest parent that differs tells them apart; the dots say that folders are left out |
-| Opening a row that is already open goes to its tab, also when the files were opened by a drop or a recovery. That tab is the row's from then on | Two tabs editing the same files would overwrite each other |
+| Opening a row that is already open goes to its tab, also when the files were opened by a drop or a recovery, or are in it the other way round. That tab is the row's from then on | Two tabs editing the same files would overwrite each other |
 | New tabs open at the end. Closing a tab shows the folder comparison it was opened from, else the tab to its right, else the one to its left | After merging a file the next step is in the folder comparison |
 | Next and Previous go around the ends | Usual for tabs |
 | The folder mode is not stored | 0.12.0 has only one |

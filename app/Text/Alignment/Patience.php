@@ -31,6 +31,8 @@ class Patience implements Aligner
      */
     private function region(Input $input, GapFiller $filler, Windows $windows, array $region): Generator
     {
+        $input->left->reach($region[1]);
+        $input->right->reach($region[3]);
         $leftIds = $input->left->ids;
         $rightIds = $input->right->ids;
         $pending = [$region];
@@ -85,13 +87,14 @@ class Patience implements Aligner
                 continue;
             }
 
+            Lines::requireRoom(700 * count($anchors));
             $pieces = [];
 
-            foreach ($anchors as [$anchorLeft, $anchorRight]) {
+            foreach ($anchors as [$anchorLeft, $anchorRight, $length]) {
                 $pieces[] = [$left, $anchorLeft, $right, $anchorRight];
-                $pieces[] = Block::paired($anchorLeft, $anchorRight, 1);
-                $left = $anchorLeft + 1;
-                $right = $anchorRight + 1;
+                $pieces[] = Block::paired($anchorLeft, $anchorRight, $length);
+                $left = $anchorLeft + $length;
+                $right = $anchorRight + $length;
             }
 
             $pieces[] = [$left, $leftEnd, $right, $rightEnd];
@@ -104,10 +107,15 @@ class Patience implements Aligner
      * The anchors of a region: of the lines that occur once on each side and match, the longest
      * sequence that rises on both sides.
      *
-     * @return list<array{int, int}> A left line and its right line each.
+     * In a long file nearly every line can be one, so what is known of each is a number and not a list.
+     *
+     * @return list<array{int, int, int}> A left line, its right line, and how many lines go on from there as anchors.
      */
     private function anchors(Input $input, int $left, int $leftEnd, int $right, int $rightEnd): array
     {
+        // Every line takes about this many bytes here at the most.
+        Lines::requireRoom(200 * max($leftEnd - $left, $rightEnd - $right));
+
         $leftIds = array_slice($input->left->ids, $left, $leftEnd - $left);
         $rightIds = array_slice($input->right->ids, $right, $rightEnd - $right);
         $leftTimes = array_count_values($leftIds);
@@ -120,50 +128,68 @@ class Patience implements Aligner
             }
         }
 
-        $matches = [];
+        unset($leftTimes, $rightTimes, $rightIds);
+        $lefts = $rights = [];
 
         foreach ($leftIds as $offset => $id) {
             if (isset($places[$id])) {
-                $matches[] = [$left + $offset, $places[$id]];
+                $lefts[] = $left + $offset;
+                $rights[] = $places[$id];
             }
         }
 
-        return $this->longestRising($matches);
+        unset($leftIds, $places);
+        $anchors = [];
+        $last = -1;
+
+        foreach ($this->longestRising($rights) as $match) {
+            if ($last >= 0 && $lefts[$match] === $anchors[$last][0] + $anchors[$last][2] && $rights[$match] === $anchors[$last][1] + $anchors[$last][2]) {
+                $anchors[$last][2]++;
+            } else {
+                $anchors[++$last] = [$lefts[$match], $rights[$match], 1];
+
+                if ($last % 65_536 === 65_535) {
+                    Lines::requireRoom();
+                }
+            }
+        }
+
+        return $anchors;
     }
 
     /**
      * The longest sequence of matches whose right lines rise, by patience sorting: each match goes
      * on the first pile whose top has a later right line, and remembers the top of the pile before.
      *
-     * @param  list<array{int, int}>  $matches  In the order of their left lines.
-     * @return list<array{int, int}>
+     * @param  list<int>  $rights  The right line of each match, in the order of their left lines.
+     * @return list<int> Which matches they are.
      */
-    private function longestRising(array $matches): array
+    private function longestRising(array $rights): array
     {
         $tops = $before = [];
 
-        foreach ($matches as $match => [, $right]) {
+        foreach ($rights as $match => $right) {
             $low = 0;
             $high = count($tops);
 
             while ($low < $high) {
                 $middle = intdiv($low + $high, 2);
 
-                if ($matches[$tops[$middle]][1] < $right) {
+                if ($rights[$tops[$middle]] < $right) {
                     $low = $middle + 1;
                 } else {
                     $high = $middle;
                 }
             }
 
-            $before[$match] = $low > 0 ? $tops[$low - 1] : null;
+            $before[] = $low > 0 ? $tops[$low - 1] : -1;
             $tops[$low] = $match;
         }
 
         $sequence = [];
 
-        for ($match = $tops === [] ? null : $tops[count($tops) - 1]; ! is_null($match); $match = $before[$match]) {
-            $sequence[] = $matches[$match];
+        for ($match = $tops === [] ? -1 : $tops[count($tops) - 1]; $match >= 0; $match = $before[$match]) {
+            $sequence[] = $match;
         }
 
         return array_reverse($sequence);

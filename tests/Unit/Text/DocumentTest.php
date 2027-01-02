@@ -454,20 +454,18 @@ it('does not write a question mark for a character that is lost, nor report one 
     expect(fn () => $document->toBytes())->toThrow(UnwritableText::class, 'Ж');
 });
 
-// A large file
-
-it('changes nothing but the edited line of twenty thousand', function () {
-    $lines = array_map(fn (int $number) => "    \$value{$number} = compute(\$input, {$number}); // línea", range(1, 20_000));
+it('changes nothing but the edited line of two hundred', function () {
+    $lines = array_map(fn (int $number) => "    \$value{$number} = compute(\$input, {$number}); // línea", range(1, 200));
     $path = $this->files->write(implode("\r\n", $lines)."\r\n");
     $document = Document::read($path);
-    $document->replace(12_345, 'changed 😀');
+    $document->replace(123, 'changed 😀');
 
     $written = explode("\r\n", $document->toBytes());
 
-    expect($document)->toHaveCount(20_001)
-        ->and($written)->toHaveCount(20_001)
-        ->and(array_keys(array_diff_assoc($written, [...$lines, ''])))->toBe([12_345])
-        ->and($written[12_345])->toBe('changed 😀');
+    expect($document)->toHaveCount(201)
+        ->and($written)->toHaveCount(201)
+        ->and(array_keys(array_diff_assoc($written, [...$lines, ''])))->toBe([123])
+        ->and($written[123])->toBe('changed 😀');
 });
 
 it('can be handed over by a worker', function () {

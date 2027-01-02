@@ -6,6 +6,7 @@ use App\Text\Comparison;
 use App\Text\Document;
 use App\Text\Encoding;
 use App\Text\ReadFailed;
+use App\Text\RowRuns;
 use App\Text\Side;
 
 /**
@@ -29,18 +30,32 @@ readonly class OpenedPair
         public float $seconds = 0.0,
     ) {}
 
-    public static function read(PairSource $source): self
+    /**
+     * @param  (callable(TextPair|null, RowRuns): void)|null  $tell  Hears of rows while the others are still being found:
+     *                                                            first the pair with no row in it, and then the
+     *                                                            rows that came since. Short files are done before.
+     * @param  float  $every  The time between two of those, in seconds.
+     */
+    public static function read(PairSource $source, ?callable $tell = null, float $every = 0.2): self
     {
         $began = hrtime(true);
         [$left, $leftDocument, $leftError] = self::open($source->left, $source->leftEncoding);
         [$right, $rightDocument, $rightError] = self::open($source->right, $source->rightEncoding);
-        $pair = is_null($leftDocument) || is_null($rightDocument) ? null : new TextPair(
-            Comparison::of($leftDocument, $rightDocument, $source->settings),
-            $left,
-            $right,
-            $source->state,
-            $source->saves,
-        );
+        if (is_null($leftDocument) || is_null($rightDocument)) {
+            return new self(null, $leftError, $rightError, (hrtime(true) - $began) / 1e9);
+        }
+
+        $comparison = new Comparison($leftDocument, $rightDocument, $source->settings);
+        $pair = new TextPair($comparison, $left, $right, $source->state, $source->saves);
+        $told = 0;
+        $toldAt = $began;
+
+        foreach ($comparison->build() as $count) {
+            if (! is_null($tell) && (hrtime(true) - $toldAt) / 1e9 >= $every) {
+                $tell($told > 0 ? null : new TextPair(new Comparison($leftDocument, $rightDocument, $source->settings), $left, $right), $comparison->runs()->from($told));
+                [$told, $toldAt] = [$count, hrtime(true)];
+            }
+        }
 
         return new self($pair, $leftError, $rightError, (hrtime(true) - $began) / 1e9);
     }

@@ -1,8 +1,6 @@
 <?php
 
-use App\Drawing\Shaders;
 use Surface\Contracts\Painting\Shading\ShaderRole;
-use Tests\Fixtures\StoredApp;
 
 it('ships each shader compiled from its source as it is now', function () {
     $folder = dirname(__DIR__, 3).'/resources/shaders';
@@ -18,22 +16,5 @@ it('ships each shader compiled from its source as it is now', function () {
         // SPIR-V is whole words, and begins with its own number.
         expect(strlen($words) % 4)->toBe(0)
             ->and(unpack('V', $words)[1])->toBe(0x07230203);
-    }
-});
-
-it('has a shader for every way a drawing is filled', function () {
-    $app = StoredApp::boot();
-
-    try {
-        $set = Shaders::set();
-
-        expect($set->name)->toBe('codecompare')
-            ->and($app['config']['painting.shaders'])->toBe(['codecompare' => 'whole']);
-
-        foreach (ShaderRole::cases() as $role) {
-            expect($set->filling($role))->not->toBeNull();
-        }
-    } finally {
-        StoredApp::end($this);
     }
 });

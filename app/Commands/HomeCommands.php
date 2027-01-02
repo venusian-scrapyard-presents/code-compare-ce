@@ -23,6 +23,7 @@ class HomeCommands
 
         return [
             self::command('home.folder-compare', 'Folder Compare', fn (HomeBrowser $home) => $home->openEmpty(), beginsSection: true),
+            self::command('home.text-compare', 'Text Compare', fn (HomeBrowser $home) => $home->openEmptyText()),
             self::command('home.open-session', 'Open Session', fn (HomeBrowser $home) => $home->openShown(), $hasSession),
             self::command('home.next-session', 'Next Session', fn (HomeBrowser $home) => $home->chooseNext(), $hasSession, shortcut: 'Down'),
             self::command('home.previous-session', 'Previous Session', fn (HomeBrowser $home) => $home->choosePrevious(), $hasSession, shortcut: 'Up'),

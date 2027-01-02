@@ -13,4 +13,9 @@ class RecordNotWritten extends RuntimeException
     {
         return new self("Nothing can be written in the folder for unsaved text, [{$folder}].");
     }
+
+    public static function tooLong(): self
+    {
+        return new self('The text is too long for that. Save it from time to time.');
+    }
 }

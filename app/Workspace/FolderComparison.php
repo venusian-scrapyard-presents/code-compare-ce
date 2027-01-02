@@ -34,6 +34,9 @@ class FolderComparison extends Comparison
     /** Something to tell the user that needs no answer, until the next thing they do. */
     public private(set) ?string $notice = null;
 
+    /** @var array{Row, Side}|null What is to be compared with the next row that is clicked. */
+    public ?array $comparesNext = null;
+
     /** @var list<ShownRun> The runs under way, oldest first, and the last ones that ended. */
     public private(set) array $runs = [];
 
@@ -73,6 +76,7 @@ class FolderComparison extends Comparison
         $this->tree = $tree;
         $this->loadedAt = hrtime(true) / 1e9;
         $this->selection = new Selection($tree);
+        $this->comparesNext = null;
     }
 
     /**
@@ -213,11 +217,11 @@ class FolderComparison extends Comparison
     }
 
     /**
-     * Whether files are being copied, moved or deleted.
+     * Whether files are being copied, moved, deleted or changed in some other way.
      */
     public function transfers(): bool
     {
-        return array_any($this->runs, fn (ShownRun $shown) => ($shown instanceof TransferRun || $shown instanceof DeletionRun) && ! $shown->isOver());
+        return array_any($this->runs, fn (ShownRun $shown) => ! $shown instanceof ContentRun && ! $shown->isOver());
     }
 
     /**
@@ -239,6 +243,37 @@ class FolderComparison extends Comparison
             $this->selection->rows(),
             fn (Row $row) => ! is_null($row->entry($from)) && $this->selection->has($row, $from),
         );
+    }
+
+    /**
+     * What is selected and there, each row with the side it is selected on. A row that is selected on both sides
+     * is in it twice.
+     *
+     * @return list<array{Row, Side}>
+     */
+    public function picked(): array
+    {
+        $picked = [];
+
+        foreach ($this->selection?->rows() ?? [] as $row) {
+            foreach (Side::cases() as $side) {
+                if ($this->selection->has($row, $side) && ! is_null($this->tree->path($row, $side))) {
+                    $picked[] = [$row, $side];
+                }
+            }
+        }
+
+        return $picked;
+    }
+
+    /**
+     * The only side on which something is selected that is there, or null when that is none or both.
+     */
+    public function pickedSide(): ?Side
+    {
+        $sides = array_values(array_filter(Side::cases(), $this->hasSelectedOn(...)));
+
+        return count($sides) === 1 ? $sides[0] : null;
     }
 
     /**
